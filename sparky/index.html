@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sparky – alive</title>
+<meta name="claude:search" content="An animated pixel-art mascot: a spiky blue electric creature with big eyes and yellow sneakers that breathes, blinks, hops and crackles with sparks. Click it to cheer, type to make it type, or pick wave, cheer, think and type poses. A living sprite animation, like an idle character or a Tamagotchi-style companion.">
 <style>
   :root { --bg1:#2a2f45; --bg2:#141726; --ink:#f4ecd6; --blue:#00a1ff; --yellow:#ffd21f; }
   * { box-sizing: border-box; }
@@ -40,6 +41,7 @@
   }
   button.on { background:var(--blue); border-color:var(--yellow); color:#fff; }
   #hint { opacity:.55; margin-top:6px; font-weight:400; font-size:12px; text-align:center; padding:0 12px; }
+  @media (prefers-reduced-motion: reduce) { #fx { display:none; } }
 </style>
 </head>
 <body>
