@@ -124,7 +124,7 @@ const qTube = (l) => Q[skin].tube(l);
 const qInk = quantizer([C.ink]);
 const qEye = (l) => Q[skin].eye(l);
 const qSleeve = quantizer([C.ink, '#2b3448', '#1c2232', '#46526b']);
-const qOutfit = quantizer([C.ink, '#3b3d45', '#2a2b31', '#5d606b', '#7a1f2b', '#f3eee2', '#d9a62e', '#2b3448', '#1c2232', '#46526b']);
+const qOutfit = quantizer([C.ink, '#3b3d45', '#2a2b31', '#5d606b', '#7a1f2b', '#f3eee2', '#d9a62e', '#b3202f']);
 const LY = { outfit: layer(), back: layer(), arm: layer(), hands: layer(), brow: layer(), kb: layer(), fx: layer(), shadow: layer(), eyeA: [layer(), layer()] };
 const EYE = [layer(N, N), layer(N, N)];
 const BODYC = layer(N, N), JELLYC = layer(N, N);
@@ -394,7 +394,7 @@ function drawArms() {
     const k = clamp(dist * .45, 16, 70);
     const C2 = { x: W.x - Math.cos(d) * k, y: W.y - Math.sin(d) * k };
     const C1 = { x: S.x + (C2.x - S.x) * .35, y: S.y + (C2.y - S.y) * .35 + 10 };
-    tube(x, S, C1, C2, W, 21, skin === "biz" ? { blue: "#2b3448", dblue: "#1c2232", lblue: "#46526b" } : null);
+    tube(x, S, C1, C2, W, 21);
   });
   x.globalCompositeOperation = 'destination-out';
   x.beginPath();
@@ -402,7 +402,7 @@ function drawArms() {
     const p = T({ x: CORE.x + Math.cos(a) * CORE.rx * r, y: CORE.y + Math.sin(a) * CORE.ry * r }); x.lineTo(p.x, p.y); });
   x.closePath(); x.fill();
   x.globalCompositeOperation = 'source-over';
-  (skin === "biz" ? qSleeve : qTube)(L);
+  qTube(L);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(L.c, 0, 0, LN * AP, LN * AP);
 }
@@ -412,31 +412,11 @@ function drawOutfit(bx) {
   const L = LY.outfit, x = L.x;
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, LN, LN); x.setTransform(1 / AP, 0, 0, 1 / AP, 0, 0);
   x.lineJoin = 'round';
-  // navy pea coat: wide body down to a hem, big collar round the neck, notched lapels, double row of brass buttons
-  const NAVY = '#2b3448', NAVY_D = '#1c2232', NAVY_L = '#46526b', BRASS = '#d9a62e';
-  x.strokeStyle = C.ink; x.lineWidth = 5;
-  x.beginPath(); x.moveTo(204, 298); x.lineTo(320, 298); x.lineTo(350, 316); x.lineTo(356, 346);
-  x.quadraticCurveTo(262, 364, 168, 346); x.lineTo(174, 316); x.closePath(); x.fillStyle = NAVY; x.fill(); x.stroke();
-  x.fillStyle = NAVY_D; x.beginPath(); x.moveTo(262, 330); x.lineTo(266, 356); x.lineTo(258, 356); x.closePath(); x.fill();        // front overlap shadow
-  x.beginPath(); x.moveTo(242, 298); x.lineTo(282, 298); x.lineTo(262, 332); x.closePath(); x.fillStyle = '#f3eee2'; x.fill();      // shirt
-  x.beginPath(); x.moveTo(257, 300); x.lineTo(267, 300); x.lineTo(268, 320); x.lineTo(262, 328); x.lineTo(256, 320); x.closePath();
-  x.fillStyle = '#7a1f2b'; x.fill();                                                                                                 // tie
-  for (const sg of [-1, 1]) {                                                                                                          // lapels
-    x.beginPath(); x.moveTo(262 - sg * 20, 298); x.lineTo(262 - sg * 46, 312); x.lineTo(262 - sg * 34, 324); x.lineTo(262 - sg * 40, 330);
-    x.lineTo(262 - sg * 4, 346); x.lineTo(262 - sg * 2, 334); x.closePath(); x.fillStyle = NAVY_L; x.fill(); x.stroke();
-  }
-  // turned-up collar: two tall flaps rising from the shoulders to cheek height, either side of the mouth
-  x.beginPath(); x.moveTo(236, 300); x.lineTo(212, 262); x.lineTo(186, 244); x.lineTo(176, 262); x.lineTo(190, 302); x.closePath();
-  x.fillStyle = NAVY_L; x.fill(); x.stroke();
-  x.beginPath(); x.moveTo(300, 300); x.lineTo(320, 260); x.lineTo(348, 240); x.lineTo(358, 258); x.lineTo(338, 302); x.closePath();
-  x.fill(); x.stroke();
-  x.strokeStyle = NAVY_D; x.lineWidth = 3;                                                                                           // collar fold lines
-  x.beginPath(); x.moveTo(214, 296); x.lineTo(196, 258); x.moveTo(322, 296); x.lineTo(340, 256); x.stroke();
-  x.strokeStyle = C.ink; x.lineWidth = 5;
-  x.fillStyle = BRASS; x.strokeStyle = C.ink; x.lineWidth = 2.5;                                                                     // two rows of buttons
-  for (const bx2 of [240, 284]) for (const by of [336, 350]) { x.beginPath(); x.arc(bx2, by, 4.5, 0, TAU); x.fill(); x.stroke(); }
-  x.strokeStyle = NAVY_D; x.lineWidth = 4;                                                                                           // slanted pockets
-  x.beginPath(); x.moveTo(184, 340); x.lineTo(206, 334); x.moveTo(340, 340); x.lineTo(318, 334); x.stroke();
+  // a red tie under his mouth: knot, then a long blade with a pointed tip
+  x.strokeStyle = C.ink; x.lineWidth = 4;
+  x.beginPath(); x.moveTo(252, 298); x.lineTo(272, 298); x.lineTo(268, 312); x.lineTo(256, 312); x.closePath(); x.fillStyle = '#b3202f'; x.fill(); x.stroke();
+  x.beginPath(); x.moveTo(256, 312); x.lineTo(268, 312); x.lineTo(276, 346); x.lineTo(262, 358); x.lineTo(248, 346); x.closePath(); x.fill(); x.stroke();
+  x.strokeStyle = '#7a1f2b'; x.lineWidth = 3; x.beginPath(); x.moveTo(258, 322); x.lineTo(268, 330); x.moveTo(255, 336); x.lineTo(270, 346); x.stroke();
   // flat cap: a low tweed crown with a short brim at the front (he faces right)
   x.beginPath(); x.ellipse(262, 140, 52, 26, 0, Math.PI, 0); x.quadraticCurveTo(312, 150, 262, 151); x.quadraticCurveTo(212, 150, 210, 140); x.closePath();
   x.fillStyle = '#5d606b'; x.fill(); x.strokeStyle = C.ink; x.lineWidth = 5; x.stroke();
