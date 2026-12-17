@@ -271,7 +271,7 @@ The conversation follows. Reply to the person's latest message.`;
     const c = convs.find((x) => x.id === id); if (!c) return;
     conv = structuredClone(c); syncControls(); render(); show("chat");
   }
-  function syncControls() { $("#tier").value = conv.tier || "quick"; $("#effort").value = conv.effort || "low"; $("#web").checked = !!conv.web; }
+  function syncControls() { $("#tier").value = conv.tier || "default"; $("#effort").value = conv.effort || "medium"; $("#web").checked = !!conv.web; }
   const changed = () => { if (conv.messages.length) save(); };
   $("#tier").onchange = () => { conv.tier = $("#tier").value; changed(); if ($("#tier").value === "complex") emote("!"); };
   $("#effort").onchange = () => { conv.effort = $("#effort").value; changed(); };
