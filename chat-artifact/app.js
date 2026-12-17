@@ -163,7 +163,7 @@ The conversation follows. Reply to the person's latest message.`;
     frame.style.opacity = "";
     let size, left, top;
     if (inChat) {
-      size = Math.min(170, Math.max(120, r.height + 70));
+      size = window.innerWidth < 600 ? 120 : 150; // fixed size: the slot no longer takes space above the message box
       // walking: move along the box, facing the way he goes
       if (S.target != null) {
         const span = Math.max(1, r.width - size), speed = 70 / span; // 70 px a second
@@ -172,7 +172,7 @@ The conversation follows. Reply to the person's latest message.`;
         if (Math.abs(S.target - S.x) < 0.002) { S.x = S.target; stopWalk(); if (Math.random() < .35) emote(["note", "star", "heart"][Math.random() * 3 | 0]); }
       }
       left = r.left + S.x * Math.max(0, r.width - size);
-      top = r.bottom - size + size * 0.16; // feet on the top edge of the box
+      top = r.bottom - size + size * 0.16 + 4; // feet on the top edge of the box
     } else {
       size = Math.min(r.width, r.height) * 1.12;
       left = r.left + (r.width - size) / 2; top = r.bottom - size + size * 0.13;

@@ -203,7 +203,8 @@ body:not(.has-chat) #log { display: none; }
 
 .composer-wrap { position: relative; padding: 0 22px 10px; flex: none; }
 .composer-wrap > * { max-width: 760px; margin-left: auto; margin-right: auto; }
-.chat-slot { height: 92px; position: relative; pointer-events: none; margin-bottom: -12px; }
+.chat-slot { height: 0; position: relative; pointer-events: none; }
+#log { padding-bottom: 110px; }
 #composer { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px 12px 8px 16px; box-shadow: 0 4px 24px rgba(30, 30, 70, .07); }
 #composer:focus-within { border-color: #9fdcc0; box-shadow: 0 0 0 4px #e7f6ef, 0 4px 24px rgba(30, 30, 70, .07); }
 #composer.drop { border-color: var(--green); border-style: dashed; }
