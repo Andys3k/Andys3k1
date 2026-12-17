@@ -76,7 +76,7 @@
     const sysDark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     document.body.classList.toggle("dark", SET.theme === "dark" || (SET.theme === "system" && sysDark));
     document.body.style.fontFamily = FAMILIES[SET.family] || FAMILIES.dm;
-    for (const f of ["#sparky", "#sparkyHome"]) { const e = document.querySelector(f); if (e) e.style.display = SET.showSparky ? "" : "none"; }
+    for (const f of ["#sparky", "#famA", "#famB"]) { const e = document.querySelector(f); if (e) e.style.display = SET.showSparky ? "" : "none"; }
     const out = document.querySelector('[data-out="scale"]'); if (out) out.textContent = SET.scale + "%";
   }
   function prefsText() { // added to the agent's instructions
@@ -116,8 +116,7 @@ The conversation follows. Reply to the person's latest message.`;
   //  Sparky: one transparent puppet, placed in the Home banner or walking on the message box
   // =====================================================================================
   const frame = $("#sparky");
-  const homeFrame = $("#sparkyHome");
-  const sparky = (cmd, extra = {}) => { for (const f of [frame, homeFrame]) try { f.contentWindow?.postMessage({ sparky: cmd, ...extra }, "*"); } catch {} };
+  const sparky = (cmd, extra = {}) => { for (const f of [frame]) try { f.contentWindow?.postMessage({ sparky: cmd, ...extra }, "*"); } catch {} };
   const S = { face: 1, faceTo: null, pointing: false, pose: "", x: 0.78, target: null, dir: 1, walking: false, nextWander: performance.now() + 7000, nextEmote: performance.now() + 9000,
     lastAct: performance.now(), asleep: false, typingUntil: 0, size: 120 };
   function pose(p, status) {
@@ -138,7 +137,7 @@ The conversation follows. Reply to the person's latest message.`;
   const emote = (kind) => { if (SET.emotes) sparky("emote", { kind }); };
   const wake = () => { S.lastAct = performance.now(); if (S.asleep) { S.asleep = false; sparky("sleep", { on: false }); emote("!"); } };
   const ready = () => { S.pose = ""; S.skin = ""; pose("wave"); frame.classList.add("ready"); try { syncAgent(); } catch {} };
-  homeFrame.addEventListener("load", ready);
+
   frame.addEventListener("load", ready);
   // the frame may have finished loading before this script ran
   try { if (frame.contentDocument?.readyState === "complete" && frame.contentWindow?.location.href !== "about:blank") ready(); } catch {}
@@ -155,7 +154,7 @@ The conversation follows. Reply to the person's latest message.`;
   function place(t) {
     const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
     const inChat = !$("#chat").hidden;
-    const slot = inChat ? $("#slotChat") : $("#slotHome");
+    const slot = $("#slotChat");
     // Home has its own Sparky in the banner; Settings has none
     if (!inChat) { frame.style.visibility = "hidden"; if (S.walking) stopWalk(); return requestAnimationFrame(place); } // Home: the Sparky in the banner scrolls with it
     frame.style.visibility = "";
@@ -210,7 +209,11 @@ The conversation follows. Reply to the person's latest message.`;
   let lookT = 0;
   addEventListener("pointermove", (e) => {
     if (performance.now() - lookT < 40) return; lookT = performance.now();
-    const f = view === "home" ? homeFrame : frame, r = f.getBoundingClientRect(); if (!r.width) return;
+    if (view === "home") { // both family members follow the cursor
+      fam.el.forEach((f, i) => { const r = f.getBoundingClientRect(); if (!r.width) return; let x = (e.clientX - r.left) / r.width; if (i === 1) x = 1 - x; famSend(i, "look", { x, y: (e.clientY - r.top) / r.height }); });
+      return;
+    }
+    const r = frame.getBoundingClientRect(); if (!r.width) return;
     let x = (e.clientX - r.left) / r.width; if (S.face < 0) x = 1 - x;
     sparky("look", { x, y: (e.clientY - r.top) / r.height });
   });
@@ -366,12 +369,12 @@ The conversation follows. Reply to the person's latest message.`;
   // =====================================================================================
   function show(v) {
     view = v;
-    $("#home").hidden = v !== "home"; $("#chat").hidden = v !== "chat"; $("#settings").hidden = v !== "settings";
+    $("#home").hidden = v !== "home"; $("#chat").hidden = v !== "chat"; $("#settings").hidden = v !== "settings"; $("#wiki").hidden = v !== "wiki";
 
     $$(".rail-btn").forEach((b) => b.classList.toggle("on", b.dataset.nav === v));
     $("#homeItem").classList.toggle("on", v === "home");
     $("#delChat").hidden = !(v === "chat" && conv?.messages.length);
-    $("#title").textContent = v === "home" ? "Home" : v === "settings" ? "Settings" : conv?.title || "New chat";
+    $("#title").textContent = v === "home" ? "Home" : v === "settings" ? "Settings" : v === "wiki" ? "Sparky wiki" : conv?.title || "New chat";
     if (v === "settings") fillSettings();
     if (v === "home") renderHome();
     refreshList(); drawAgents(); syncAgent();
@@ -397,6 +400,7 @@ The conversation follows. Reply to the person's latest message.`;
     if (n === "home") show("home");
     else if (n === "new") startNew();
     else if (n === "settings") show("settings");
+    else if (n === "wiki") show("wiki");
   });
   $("#logo").onclick = () => show("home");
   $("#homeItem").onclick = () => { show("home"); closeSide(); };
@@ -474,19 +478,6 @@ The conversation follows. Reply to the person's latest message.`;
     else for (const t of ["quick", "default", "complex"]) if (byTier[t]) { const i = el("i"); i.style.flex = String(byTier[t]); i.style.background = TIER_COLOR[t]; bars.append(i); }
     const leg = $("#tierLegend"); leg.replaceChildren();
     for (const t of ["quick", "default", "complex"]) { const li = el("li"), i = el("i"); i.style.background = TIER_COLOR[t]; li.append(i, TIER[t] + " ", el("b", "", fmt(byTier[t]))); leg.append(li); }
-
-    // getting started
-    const steps = [
-      ["Start your first chat", answers.length > 0 || convs.some((c) => c.messages?.length)],
-      ["Try web search", answers.some((m) => m.web)],
-      ["Attach an image", answers.some((m) => m.img)],
-      ["Ask the Most capable model", answers.some((m) => m.tier === "complex")],
-    ];
-    const done = steps.filter((s) => s[1]).length, pct = Math.round(done / steps.length * 100);
-    $("#ringPct").textContent = pct + "%";
-    const C = 2 * Math.PI * 26, fg = $("#ringFg"); fg.style.strokeDasharray = C; fg.style.strokeDashoffset = C * (1 - pct / 100);
-    const ol = $("#steps"); ol.replaceChildren();
-    steps.forEach(([t, ok], i) => { const li = el("li", ok ? "done" : ""); li.append(el("i", "", ok ? "✓" : String(i + 1)), t); ol.append(li); });
 
     // recent chats
     const rec = $("#recent"); rec.replaceChildren();
@@ -586,10 +577,40 @@ The conversation follows. Reply to the person's latest message.`;
   $("#range").onchange = drawChart;
   new ResizeObserver(() => { if (view === "home") drawChart(); }).observe(chartBox);
 
-  $("#quick").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const v = $("#quickInput").value.trim(); if (!v) return;
-    $("#quickInput").value = ""; startNew(); input.value = v; autosize(); updateSend(); comp.requestSubmit();
+  // ---------------- Home: the Sparky family hangs out and interacts
+  const fam = { el: [$("#famA"), $("#famB")], busy: false, next: performance.now() + 2500 };
+  const famSend = (i, cmd, extra = {}) => { try { fam.el[i].contentWindow?.postMessage({ sparky: cmd, ...extra }, "*"); } catch {} };
+  const both = (cmd, extra) => { famSend(0, cmd, extra); famSend(1, cmd, extra); };
+  const famEmote = (i, kind) => { if (SET.emotes) famSend(i, "emote", { kind }); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const famMove = (dx) => { fam.el[0].style.transform = `translateX(${dx}px)`; fam.el[1].style.transform = `translateX(${-dx}px) scaleX(-1)`; };
+  fam.el[1].addEventListener("load", () => { famSend(1, "facing", { dir: -1 }); famMove(0); }); // Biz Sparky faces his brother
+  famMove(0);
+  const ACTS = {
+    async highFive() { both("walk", { on: true }); famMove(34); await wait(950); both("walk", { on: false }); both("pose", { pose: "cheer" }); await wait(450);
+      both("bounce"); both("shake"); famEmote(0, "star"); famEmote(1, "sparkle"); await wait(1500); famMove(0); both("pose", { pose: "wave" }); },
+    async wave() { both("pose", { pose: "wave" }); famEmote(0, "heart"); await wait(500); famEmote(1, "heart"); await wait(1800); },
+    async dance() { both("pose", { pose: "cheer" }); famEmote(0, "note"); famEmote(1, "note");
+      for (let k = 0; k < 3; k++) { await wait(450); both("bounce"); } await wait(900); both("pose", { pose: "wave" }); },
+    async joke() { famSend(0, "pose", { pose: "point" }); famEmote(0, "?"); await wait(1300); famSend(1, "pose", { pose: "cheer" }); famSend(1, "shake"); famEmote(1, "!");
+      await wait(900); famEmote(0, "heart"); famSend(0, "pose", { pose: "cheer" }); await wait(1400); both("pose", { pose: "wave" }); },
+    async think() { both("pose", { pose: "think" }); await wait(2200); famEmote(1, "sparkle"); famSend(1, "pose", { pose: "point" }); await wait(800);
+      famSend(0, "pose", { pose: "cheer" }); famEmote(0, "!"); await wait(1400); both("pose", { pose: "wave" }); },
+  };
+  async function famLoop() {
+    if (view === "home" && !document.hidden && SET.showSparky && !fam.busy && performance.now() > fam.next) {
+      fam.busy = true;
+      const k = Object.keys(ACTS); try { await ACTS[k[Math.random() * k.length | 0]](); } catch {}
+      fam.busy = false; fam.next = performance.now() + 4500 + Math.random() * 4000;
+    }
+    setTimeout(famLoop, 500);
+  }
+  famLoop();
+  $("#askBtn").onclick = () => startNew();
+  $("#toWiki").onclick = () => show("wiki");
+  for (const box of $$(".wiki-ask")) box.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    pickAgent = box.dataset.agent; startNew(); input.value = b.textContent; autosize(); updateSend(); comp.requestSubmit();
   });
 
   // =====================================================================================
@@ -705,7 +726,7 @@ The conversation follows. Reply to the person's latest message.`;
   });
   $("#stop").onclick = () => stop();
   function drawAgents() {
-    for (const [box, inChat] of [[$("#homeAgents"), false], [$("#chatAgents"), true]]) {
+    for (const [box, inChat] of [[$("#chatAgents"), true]]) {
       box.replaceChildren();
       for (const [k, a] of Object.entries(AGENTS)) {
         const on = (inChat ? agentOf(conv) : pickAgent) === k;

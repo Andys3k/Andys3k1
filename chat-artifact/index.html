@@ -17,6 +17,7 @@
     <button class="rail-btn on" data-nav="home" type="button" aria-label="Home" title="Home">
       <svg viewBox="0 0 20 20"><path d="M3 9l7-6 7 6v8a1 1 0 01-1 1h-4v-5H8v5H4a1 1 0 01-1-1z"/></svg></button>
     <span class="grow"></span>
+    <button class="rail-btn" data-nav="wiki" type="button" aria-label="Sparky wiki" title="Sparky wiki"><svg viewBox="0 0 24 24" class="spk-ico"><polygon points="12.0,3.2 13.5,6.1 16.0,4.1 16.1,7.3 19.3,6.7 17.9,9.6 21.1,10.4 18.6,12.5 21.1,14.6 17.9,15.4 19.3,18.3 16.1,17.7 16.0,20.9 13.5,18.9 12.0,21.8 10.5,18.9 8.0,20.9 7.9,17.7 4.7,18.3 6.1,15.4 2.9,14.6 5.4,12.5 2.9,10.4 6.1,9.6 4.7,6.7 7.9,7.3 8.0,4.1 10.5,6.1"/><circle cx="9.8" cy="11.3" r="1.9"/><circle cx="14.3" cy="10.5" r="1.9"/><path d="M10 15.2q2.2 1.6 4.3-.3"/></svg></button>
     <button class="rail-btn" data-nav="settings" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </nav>
 
@@ -55,17 +56,19 @@
 
     <!-- ================= HOME ================= -->
     <section id="home" class="view">
-      <div class="hero card">
+      <div class="hero card fam">
         <div class="hero-text">
           <p class="eyebrow" id="greet">Good day</p>
-          <h2>What can Sparky help with today?</h2>
-          <div class="agents" id="homeAgents" role="radiogroup" aria-label="Who to chat with"></div>
-          <form id="quick" class="quick" autocomplete="off">
-            <input id="quickInput" placeholder="Ask anything…" aria-label="Start a new chat">
-            <button class="btn green" type="submit">Start chat</button>
-          </form>
+          <h2>What can the Sparky Family help you with today?</h2>
+          <div class="hero-btns">
+            <button id="toWiki" class="btn" type="button"><svg viewBox="0 0 24 24" class="spk-ico"><polygon points="12.0,3.2 13.5,6.1 16.0,4.1 16.1,7.3 19.3,6.7 17.9,9.6 21.1,10.4 18.6,12.5 21.1,14.6 17.9,15.4 19.3,18.3 16.1,17.7 16.0,20.9 13.5,18.9 12.0,21.8 10.5,18.9 8.0,20.9 7.9,17.7 4.7,18.3 6.1,15.4 2.9,14.6 5.4,12.5 2.9,10.4 6.1,9.6 4.7,6.7 7.9,7.3 8.0,4.1 10.5,6.1"/><circle cx="9.8" cy="11.3" r="1.9"/><circle cx="14.3" cy="10.5" r="1.9"/><path d="M10 15.2q2.2 1.6 4.3-.3"/></svg> Learn more about Sparkys</button>
+            <button id="askBtn" class="btn green" type="button">Ask Sparky a question</button>
+          </div>
         </div>
-        <div class="hero-slot" id="slotHome" aria-hidden="true"><iframe id="sparkyHome" class="sparky-home" src="sparky/index.html?embed" title="" tabindex="-1"></iframe></div>
+        <div class="family" aria-label="The Sparky Family">
+          <figure><div class="fam-slot"><iframe id="famA" src="sparky/index.html?embed" title="" tabindex="-1"></iframe></div><figcaption><b>Sparky</b><span>All-round helper</span></figcaption></figure>
+          <figure><div class="fam-slot"><iframe id="famB" src="sparky/index.html?embed&amp;skin=biz" title="" tabindex="-1"></iframe></div><figcaption><b>Biz Sparky</b><span>Money, business &amp; marketing</span></figcaption></figure>
+        </div>
       </div>
 
       <div class="grid">
@@ -75,13 +78,6 @@
             <p class="big"><span id="tokMonth">0</span> <small>est. tokens</small></p>
             <div id="tierBars" class="tierbars"></div>
             <ul class="legend" id="tierLegend"></ul>
-          </article>
-          <article class="card">
-            <header class="card-head"><h3>Getting started</h3></header>
-            <div class="onboard">
-              <div class="ring" id="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" class="ring-bg"/><circle cx="32" cy="32" r="26" class="ring-fg" id="ringFg"/></svg><span id="ringPct">0%</span></div>
-              <div><p class="onb-title">Get the most from Sparky</p><ol id="steps" class="steps"></ol></div>
-            </div>
           </article>
         </div>
 
@@ -111,6 +107,36 @@
           <div id="chart" class="chart"></div>
           <p class="foot">Token counts are estimated from text length (about 4 characters per token) and count only what was used on this device.</p>
         </article>
+      </div>
+    </section>
+
+    <!-- ================= WIKI ================= -->
+    <section id="wiki" class="view" hidden>
+      <div class="wiki">
+        <div class="card wiki-intro">
+          <h2>Meet the Sparky Family</h2>
+          <p>The Sparkys are little electric helpers who live in this app. Each one is the same spark of energy with a different job, so you can pick the one that fits what you need. They all run on Claude, using your own Claude account, and your chats stay private to you.</p>
+          <ul class="wiki-facts"><li><b>Ask anything</b> in a new chat, or pick a Sparky first.</li><li><b>They react</b>: typing along with you, thinking, and pointing at answers.</li><li><b>On Home</b> the family hangs out together: high fives, waves, dances and jokes.</li></ul>
+        </div>
+        <article class="card wiki-sp">
+          <img src="img/sparky-head.png" alt="Sparky">
+          <div><h3>Sparky <small>All-round helper</small></h3>
+            <p>The original. A cheerful electric-blue spark in yellow sneakers who helps with anything: questions, writing, code, studying, ideas and everyday plans.</p>
+            <p class="wiki-k"><b>Personality:</b> curious, upbeat, explains things simply. <b>Look:</b> blue spiky fur, white gloves, yellow sneakers.</p>
+            <div class="wiki-ask" data-agent="sparky"><button type="button">Explain black holes simply</button><button type="button">Help me write a thank-you message</button><button type="button">Make a 30-minute study plan</button></div>
+          </div>
+        </article>
+        <article class="card wiki-sp">
+          <img src="img/biz-head.png" alt="Biz Sparky">
+          <div><h3>Biz Sparky <small>Money, business &amp; marketing</small></h3>
+            <p>The family's business brain. Focused on money and business: pricing, sales, budgets, marketing, branding and social media. Gives numbers, steps and templates you can use today.</p>
+            <p class="wiki-k"><b>Personality:</b> sharp, practical, a bit of a hustler. <b>Look:</b> money-green fur, tweed flat cap, red tie.</p>
+            <div class="wiki-ask" data-agent="biz"><button type="button">Price a $15 handmade product</button><button type="button">Write 5 Instagram captions for a bakery</button><button type="button">Make a simple monthly budget</button></div>
+          </div>
+        </article>
+        <div class="card"><h3>How the family interacts</h3>
+          <ul class="wiki-facts"><li><b>High five</b>: they walk together, cheer and slap hands with a burst of sparks.</li><li><b>Wave hello</b>: a friendly wave with hearts.</li><li><b>Dance</b>: both bounce to the music.</li><li><b>Joke</b>: one asks, the other cracks up.</li><li><b>Think together</b>: they ponder, then get an idea.</li></ul>
+        </div>
       </div>
     </section>
 
