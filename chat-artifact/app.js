@@ -183,10 +183,9 @@ The conversation follows. Reply to the person's latest message.`;
     const want = S.faceTo ?? S.dir;
     S.face += Math.max(-dt * 5, Math.min(dt * 5, want - S.face));
     const turnSquash = 1 + .07 * (1 - Math.abs(S.face));
-    const sideNow = S.face < 0 ? -1 : 1;
-    if (sideNow !== S.side) { S.side = sideNow; sparky("facing", { dir: sideNow }); }
+    if (want !== S.side) { S.side = want; sparky("face", { dir: want }); } // he turns round on his own canvas
     Object.assign(frame.style, { width: size + "px", height: size + "px", left: left + "px", top: top + "px",
-      transform: `scale(${S.face.toFixed(3)}, ${turnSquash.toFixed(3)})`, transformOrigin: "50% 86%" });
+      transform: "none" });
     // keep him inside the visible part of the view when it scrolls
     const vr = (inChat ? $("#chat") : $("#home")).getBoundingClientRect();
     const cutTop = Math.max(0, vr.top - top), cutBottom = Math.max(0, top + size - vr.bottom);
@@ -589,8 +588,9 @@ The conversation follows. Reply to the person's latest message.`;
   const both = (cmd, extra) => { famSend(0, cmd, extra); famSend(1, cmd, extra); };
   const famEmote = (i, kind) => { if (SET.emotes) famSend(i, "emote", { kind }); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const famMove = (dx) => { fam.el[0].style.transform = `translateX(${dx}px)`; fam.el[1].style.transform = `translateX(${-dx}px) scaleX(-1)`; };
-  fam.el[1].addEventListener("load", () => { famSend(1, "facing", { dir: -1 }); famMove(0); }); // Biz Sparky faces his brother
+  const famMove = (dx) => { fam.el[0].style.transform = `translateX(${dx}px)`; fam.el[1].style.transform = `translateX(${-dx}px)`; };
+  const faceBro = () => famSend(1, "face", { dir: -1, instant: true }); // Biz Sparky faces his brother
+  fam.el[1].addEventListener("load", faceBro); setTimeout(faceBro, 1500);
   famMove(0);
   const ACTS = {
     async highFive() { both("walk", { on: true }); famMove(34); await wait(950); both("walk", { on: false }); both("pose", { pose: "cheer" }); await wait(450);

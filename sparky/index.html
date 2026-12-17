@@ -207,7 +207,7 @@ const typing = { next: 0, hands: [mkHand(TYPE_L.x, TYPE_L.y), mkHand(TYPE_R.x, T
   burst: 0, userT: -9, pointUntil: 0, pointing: false, last: 1 };
 const timers = [];
 // little bits of life on top of the poses
-const life = { mirror: false, talk: false, walk: false, walkT: 0, sleep: false, back: 'wave', shiver: 0, nextShiver: 5, emote: null, nextZ: 0,
+const life = { face: 1, faceTo: 1, mirror: false, talk: false, walk: false, walkT: 0, sleep: false, back: 'wave', shiver: 0, nextShiver: 5, emote: null, nextZ: 0,
   lookUntil: 0, lookX: 0, lookY: 0, nextLook: 3, tickled: -9 };
 const later = (dt, fn) => timers.push({ t: now + dt, fn });
 
@@ -872,6 +872,12 @@ function frame(ms) {
   const n = Math.max(1, Math.ceil(dt / (1 / 120)));
   for (let i = 0; i < n; i++) { now += dt / n; update(dt / n); }
   const lid = blinkVal(dt);
+  if (life.face !== life.faceTo) {
+    life.face += Math.max(-dt * 5, Math.min(dt * 5, life.faceTo - life.face));
+    cv.style.transformOrigin = '50% 86%';
+    cv.style.transform = `scale(${life.face.toFixed(3)}, ${(1 + .07 * (1 - Math.abs(life.face))).toFixed(3)})`;
+    life.mirror = life.face < 0;
+  }
 
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, N, N); ctx.imageSmoothingEnabled = false;
   drawShadow();
@@ -948,7 +954,7 @@ if (EMBED) addEventListener('message', e => {
   else if (m.sparky === 'emote' && EMO[m.kind]) { life.emote = { kind: m.kind, t0: now }; if (m.kind === '!') life.shiver = .3; }
   else if (m.sparky === 'talk') { life.talk = !!m.on; }
   else if (m.sparky === 'skin') { skin = m.skin === 'biz' ? 'biz' : 'main'; life.shiver = .4; burst(T({ x: 252, y: 215 }), 14); }
-  else if (m.sparky === 'facing') { life.mirror = m.dir < 0; }
+  else if (m.sparky === 'facing' || m.sparky === 'face') { life.faceTo = m.dir < 0 ? -1 : 1; if (m.instant || m.sparky === 'facing') life.face = life.faceTo - (life.faceTo - life.face) * 0.999; }
   else if (m.sparky === 'shake') { life.shiver = .6; burst(T({ x: 252, y: 215 }), 10); if (!reduce) zap(); }
   else if (m.sparky === 'bounce') { hop(); burst(T({ x: 252, y: 215 }), 12); }
 });
