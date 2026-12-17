@@ -418,11 +418,11 @@ function drawOutfit(bx) {
   x.beginPath(); x.moveTo(256, 312); x.lineTo(268, 312); x.lineTo(276, 346); x.lineTo(262, 358); x.lineTo(248, 346); x.closePath(); x.fill(); x.stroke();
   x.strokeStyle = '#7a1f2b'; x.lineWidth = 3; x.beginPath(); x.moveTo(258, 322); x.lineTo(268, 330); x.moveTo(255, 336); x.lineTo(270, 346); x.stroke();
   // flat cap: a low tweed crown with a short brim at the front (he faces right)
-  x.beginPath(); x.ellipse(262, 140, 52, 26, 0, Math.PI, 0); x.quadraticCurveTo(312, 150, 262, 151); x.quadraticCurveTo(212, 150, 210, 140); x.closePath();
+  x.beginPath(); x.ellipse(262, 136, 66, 34, 0, Math.PI, 0); x.quadraticCurveTo(326, 150, 262, 151); x.quadraticCurveTo(198, 150, 196, 136); x.closePath();
   x.fillStyle = '#5d606b'; x.fill(); x.strokeStyle = C.ink; x.lineWidth = 5; x.stroke();
-  x.beginPath(); x.ellipse(294, 148, 40, 8, -.1, 0, TAU); x.fillStyle = '#3b3d45'; x.fill(); x.stroke();                             // brim
-  x.fillStyle = '#2a2b31'; for (let i = 0; i < 22; i++) { const a = i * 2.39, r = 12 + (i * 37 % 40); x.fillRect(262 + Math.cos(a) * r * 1.05, 130 + Math.sin(a) * r * .35, 4, 4); } // tweed flecks
-  x.fillStyle = '#2a2b31'; x.fillRect(214, 141, 96, 5);                                                                                 // band
+  x.beginPath(); x.ellipse(300, 147, 52, 10, -.1, 0, TAU); x.fillStyle = '#3b3d45'; x.fill(); x.stroke();                             // brim
+  x.fillStyle = '#2a2b31'; for (let i = 0; i < 22; i++) { const a = i * 2.39, r = 12 + (i * 37 % 40); x.fillRect(262 + Math.cos(a) * r * 1.35, 122 + Math.sin(a) * r * .5, 4, 4); } // tweed flecks
+  x.fillStyle = '#2a2b31'; x.fillRect(200, 139, 124, 6);                                                                                 // band
   qOutfit(L);
   bx.drawImage(L.c, 0, 0, LN * AP, LN * AP);
 }
