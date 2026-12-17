@@ -19,8 +19,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* ---------- app frame ---------- */
-#app { display: grid; grid-template-columns: 64px 248px minmax(0, 1fr); height: 100dvh; background: var(--bg); overflow: hidden; }
-@media (min-width: 1180px) { #app { height: calc(100dvh - 40px); margin: 20px; border-radius: 22px; box-shadow: 0 20px 60px rgba(90, 50, 180, .18); border: 1px solid #fff; } }
+#app { zoom: var(--z, 1); display: grid; grid-template-columns: 64px 248px minmax(0, 1fr); height: calc(100dvh / var(--z, 1)); background: var(--bg); overflow: hidden; }
+@media (min-width: 1180px) { #app { height: calc((100dvh - 40px) / var(--z, 1)); margin: 20px; border-radius: 22px; box-shadow: 0 20px 60px rgba(90, 50, 180, .18); border: 1px solid #fff; } }
 
 /* ---------- rail ---------- */
 #rail { background: var(--card); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; }
@@ -345,3 +345,28 @@ body.bold, body.bold button, body.bold input, body.bold select, body.bold textar
 .wiki-ask button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; min-height: 36px; font-size: 13px; color: var(--ink); }
 .wiki-ask button:hover { border-color: var(--green); }
 @media (max-width: 820px) { .fam-slot { width: 130px; height: 130px; } .wiki-sp { flex-direction: column; } }
+
+/* ---------- motion & friendlier interactions ---------- */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+.view:not([hidden]) { animation: fadeUp .28s ease-out; }
+#home .grid > *, #home .hero, .set-pane:not([hidden]) > *, .wiki > * { animation: fadeUp .4s ease-out both; }
+#home .grid > *:nth-child(2), .wiki > *:nth-child(2), .set-pane > *:nth-child(2) { animation-delay: .05s; }
+#home .grid > *:nth-child(3), .wiki > *:nth-child(3), .set-pane > *:nth-child(3) { animation-delay: .1s; }
+#home .grid > *:nth-child(4), .wiki > *:nth-child(4) { animation-delay: .15s; }
+.msg { animation: fadeUp .3s ease-out; }
+.conv { animation: slideIn .25s ease-out both; }
+.card { transition: transform .2s ease, box-shadow .2s ease, border-color .2s; }
+#home .card:hover, .wiki .card:hover { transform: translateY(-2px); box-shadow: 0 6px 22px rgba(30, 30, 70, .09); }
+button, .btn, .pill, .agent, .seg button, .chips button, .wiki-ask button, .rc, .side-item, .conv, .rail-btn {
+  transition: background-color .15s, border-color .15s, color .15s, transform .12s, box-shadow .15s; }
+button:active, .btn:active, .chips button:active, .agent:active, .seg button:active, .wiki-ask button:active { transform: scale(.96); }
+.chips button:hover, .wiki-ask button:hover, .agent:hover { transform: translateY(-1px); }
+.rail-btn:hover { transform: scale(1.06); }
+.send:not(:disabled):hover { transform: scale(1.07); }
+#composer { transition: border-color .2s, box-shadow .2s; }
+.tip { animation: fadeUp .15s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .view:not([hidden]), #home .grid > *, #home .hero, .set-pane > *, .wiki > *, .msg, .conv, .tip { animation: none !important; }
+  .card, button, .btn { transition: none !important; }
+}

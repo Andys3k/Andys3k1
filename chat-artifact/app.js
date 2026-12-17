@@ -61,7 +61,7 @@
   // ---------------- settings (kept in this browser)
   const SET_KEY = "sparky-settings-v1";
   const DEFAULTS = { theme: "light", agent: "sparky", tier: "default", effort: "medium", web: false, length: "normal", tone: "friendly", lang: "auto", custom: "", enterSend: true,
-    showSparky: true, wander: true, emotes: true, point: true, scale: 100, font: "15.5", bold: false, family: "dm", leading: "1.65", width: "760", accent: "green" };
+    showSparky: true, wander: true, emotes: true, point: true, scale: 90, font: "15.5", bold: false, family: "dm", leading: "1.65", width: "760", accent: "green" };
   let SET = { ...DEFAULTS, ...(() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || "{}"); } catch { return {}; } })() };
   const ACCENTS = { green: ["#18a06b", "#128a5b", "#e7f6ef"], blue: ["#1f7ae0", "#1663bb", "#e6f0fc"], purple: ["#7c4ddb", "#6538c2", "#f0eafc"], orange: ["#e0761f", "#c2600f", "#fcefe3"] };
   const FAMILIES = { dm: '"DM Sans", ui-sans-serif, system-ui, sans-serif', system: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
