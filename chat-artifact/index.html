@@ -111,50 +111,60 @@
             </div>
           </header>
           <div id="chart" class="chart"></div>
-          <p class="foot">Token counts are estimated from text length (about 4 characters per token). Kept for your chats only, in this page.</p>
+          <p class="foot">Token counts are estimated from text length (about 4 characters per token) and count only what was used on this device.</p>
         </article>
       </div>
     </section>
 
     <!-- ================= SETTINGS ================= -->
     <section id="settings" class="view" hidden>
-      <div class="set-grid">
-        <article class="card">
-          <header class="card-head"><h3>Chatbot</h3></header>
-          <label class="set"><span>Default agent<small>Who a new chat is with</small></span><select data-set="agent"><option value="sparky">Sparky</option><option value="biz">Biz Sparky</option></select></label>
-          <label class="set"><span>Default model</span><select data-set="tier"><option value="quick">Quick</option><option value="default">Balanced</option><option value="complex">Most capable</option></select></label>
-          <label class="set"><span>Default effort</span><select data-set="effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-          <label class="set"><span>Web search on in new chats</span><input type="checkbox" data-set="web"></label>
-          <label class="set"><span>Answer length</span><select data-set="length"><option value="short">Short</option><option value="normal">Normal</option><option value="detailed">Detailed</option></select></label>
-          <label class="set"><span>Tone</span><select data-set="tone"><option value="friendly">Friendly</option><option value="professional">Professional</option><option value="playful">Playful</option><option value="direct">Direct</option></select></label>
-          <label class="set"><span>Reply language</span><select data-set="lang"><option value="auto">Same as my message</option><option>English</option><option>Czech</option><option>Slovak</option><option>German</option><option>Spanish</option><option>French</option><option>Italian</option><option>Polish</option><option>Portuguese</option></select></label>
-          <label class="set col"><span>Custom instructions<small>About you, or how the agents should answer</small></span><textarea data-set="custom" rows="3" maxlength="1500" placeholder="e.g. I run a small bakery in Brno. Keep answers practical."></textarea></label>
-          <label class="set"><span>Enter sends the message<small>Off: Ctrl/Cmd + Enter sends</small></span><input type="checkbox" data-set="enterSend"></label>
-        </article>
-        <article class="card">
-          <header class="card-head"><h3>Sparky</h3></header>
-          <label class="set"><span>Show Sparky</span><input type="checkbox" data-set="showSparky"></label>
-          <label class="set"><span>Walks around the message box</span><input type="checkbox" data-set="wander"></label>
-          <label class="set"><span>Emotes (hearts, stars, zZz…)</span><input type="checkbox" data-set="emotes"></label>
-          <label class="set"><span>Points at finished answers</span><input type="checkbox" data-set="point"></label>
-          <header class="card-head sub"><h3>Data</h3></header>
-          <div class="set-btns">
-            <button class="btn" type="button" data-act="clearChats">Delete all chats</button>
-            <button class="btn" type="button" data-act="resetUsage">Reset usage stats</button>
-            <button class="btn" type="button" data-act="resetSettings">Reset settings</button>
+      <div class="set-wrap">
+        <nav class="set-tabs" role="tablist">
+          <button type="button" class="on" data-tab="appearance">Appearance</button><button type="button" data-tab="chatbot">Chatbot</button><button type="button" data-tab="sparky">Sparky</button><button type="button" data-tab="data">Data</button>
+        </nav>
+        <div class="set-pane" data-pane="appearance">
+          <div class="preview card"><div class="pv-msg user"><span>How do I grow my bakery?</span></div><div class="pv-msg"><img src="img/sparky-head.png" alt=""><span><b>Start with your regulars:</b> a loyalty card and one new product a month keep people coming back.</span></div></div>
+          <div class="sgroup card"><h3>Look</h3>
+            <div class="srow"><div class="stxt"><b>Theme</b><small>Light, dark, or follow your device</small></div><div class="seg" data-seg="theme"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button><button type="button" data-v="system">System</button></div></div>
+            <div class="srow"><div class="stxt"><b>Accent colour</b></div><div class="seg swatches" data-seg="accent"><button type="button" data-v="green" style="--c:#18a06b" aria-label="Green"></button><button type="button" data-v="blue" style="--c:#1f7ae0" aria-label="Blue"></button><button type="button" data-v="purple" style="--c:#7c4ddb" aria-label="Purple"></button><button type="button" data-v="orange" style="--c:#e0761f" aria-label="Orange"></button></div></div>
+            <div class="srow"><div class="stxt"><b>Scale</b><small>Size of the whole app</small></div><div class="seg" data-seg="scale"><button type="button" data-v="80">80%</button><button type="button" data-v="90">90%</button><button type="button" data-v="100">100%</button><button type="button" data-v="110">110%</button><button type="button" data-v="120">120%</button><button type="button" data-v="130">130%</button></div></div>
           </div>
-          <p class="set-note" id="setNote"></p>
-        </article>
-        <article class="card">
-          <header class="card-head"><h3>Appearance</h3></header>
-          <label class="set"><span>App scale <b data-out="scale"></b></span><input type="range" min="80" max="130" step="5" data-set="scale"></label>
-          <label class="set"><span>Chat font size</span><select data-set="font"><option value="14">Small</option><option value="15.5">Default</option><option value="17">Large</option><option value="19">Extra large</option></select></label>
-          <label class="set"><span>Bold text everywhere</span><input type="checkbox" data-set="bold"></label>
-          <label class="set"><span>Font</span><select data-set="family"><option value="dm">DM Sans</option><option value="system">System</option><option value="serif">Serif</option><option value="mono">Monospace</option></select></label>
-          <label class="set"><span>Line spacing</span><select data-set="leading"><option value="1.45">Compact</option><option value="1.65">Normal</option><option value="1.85">Relaxed</option></select></label>
-          <label class="set"><span>Chat width</span><select data-set="width"><option value="640">Narrow</option><option value="760">Normal</option><option value="960">Wide</option></select></label>
-          <label class="set"><span>Accent colour</span><select data-set="accent"><option value="green">Green</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="orange">Orange</option></select></label>
-        </article>
+          <div class="sgroup card"><h3>Text</h3>
+            <div class="srow"><div class="stxt"><b>Chat font size</b></div><div class="seg" data-seg="font"><button type="button" data-v="14">S</button><button type="button" data-v="15.5">M</button><button type="button" data-v="17">L</button><button type="button" data-v="19">XL</button></div></div>
+            <div class="srow"><div class="stxt"><b>Font</b></div><div class="seg" data-seg="family"><button type="button" data-v="dm">DM Sans</button><button type="button" data-v="system">System</button><button type="button" data-v="serif">Serif</button><button type="button" data-v="mono">Mono</button></div></div>
+            <div class="srow"><div class="stxt"><b>Bold text everywhere</b></div><input type="checkbox" class="switch" data-set="bold"></div>
+            <div class="srow"><div class="stxt"><b>Line spacing</b></div><div class="seg" data-seg="leading"><button type="button" data-v="1.45">Compact</button><button type="button" data-v="1.65">Normal</button><button type="button" data-v="1.85">Relaxed</button></div></div>
+            <div class="srow"><div class="stxt"><b>Chat width</b></div><div class="seg" data-seg="width"><button type="button" data-v="640">Narrow</button><button type="button" data-v="760">Normal</button><button type="button" data-v="960">Wide</button></div></div>
+          </div>
+        </div>
+        <div class="set-pane" data-pane="chatbot" hidden>
+          <div class="sgroup card"><h3>Default agent</h3>
+            <div class="seg agents-seg" data-seg="agent"><button type="button" data-v="sparky"><img src="img/sparky-head.png" alt=""><span><b>Sparky</b><small>All-round helper</small></span></button><button type="button" data-v="biz"><img src="img/biz-head.png" alt=""><span><b>Biz Sparky</b><small>Money, business &amp; marketing</small></span></button></div>
+          </div>
+          <div class="sgroup card"><h3>Answers</h3>
+            <div class="srow"><div class="stxt"><b>Model</b><small>For new chats</small></div><div class="seg" data-seg="tier"><button type="button" data-v="quick">Quick</button><button type="button" data-v="default">Balanced</button><button type="button" data-v="complex">Most capable</button></div></div>
+            <div class="srow"><div class="stxt"><b>Effort</b></div><div class="seg" data-seg="effort"><button type="button" data-v="low">Low</button><button type="button" data-v="medium">Medium</button><button type="button" data-v="high">High</button></div></div>
+            <div class="srow"><div class="stxt"><b>Length</b></div><div class="seg" data-seg="length"><button type="button" data-v="short">Short</button><button type="button" data-v="normal">Normal</button><button type="button" data-v="detailed">Detailed</button></div></div>
+            <div class="srow"><div class="stxt"><b>Tone</b></div><div class="seg" data-seg="tone"><button type="button" data-v="friendly">Friendly</button><button type="button" data-v="professional">Pro</button><button type="button" data-v="playful">Playful</button><button type="button" data-v="direct">Direct</button></div></div>
+            <div class="srow"><div class="stxt"><b>Reply language</b></div><select data-set="lang"><option value="auto">Same as my message</option><option>English</option><option>Czech</option><option>Slovak</option><option>German</option><option>Spanish</option><option>French</option><option>Italian</option><option>Polish</option><option>Portuguese</option></select></div>
+            <div class="srow"><div class="stxt"><b>Web search in new chats</b><small>Slower, but finds current info</small></div><input type="checkbox" class="switch" data-set="web"></div>
+            <div class="srow"><div class="stxt"><b>Enter sends the message</b><small>Off: Ctrl/Cmd + Enter sends</small></div><input type="checkbox" class="switch" data-set="enterSend"></div>
+          </div>
+          <div class="sgroup card"><h3>Custom instructions</h3><textarea data-set="custom" rows="4" maxlength="1500" placeholder="About you, or how the agents should answer. e.g. I run a small bakery in Brno. Keep answers practical."></textarea></div>
+        </div>
+        <div class="set-pane" data-pane="sparky" hidden>
+          <div class="sgroup card"><h3>Sparky</h3>
+            <div class="srow"><div class="stxt"><b>Show Sparky</b></div><input type="checkbox" class="switch" data-set="showSparky"></div><div class="srow"><div class="stxt"><b>Walks around the message box</b></div><input type="checkbox" class="switch" data-set="wander"></div><div class="srow"><div class="stxt"><b>Emotes</b><small>Hearts, stars, zZz…</small></div><input type="checkbox" class="switch" data-set="emotes"></div><div class="srow"><div class="stxt"><b>Points at finished answers</b></div><input type="checkbox" class="switch" data-set="point"></div>
+          </div>
+        </div>
+        <div class="set-pane" data-pane="data" hidden>
+          <div class="sgroup card danger"><h3>Data</h3>
+            <div class="srow"><div class="stxt"><b>Delete all chats</b><small>Usage stats are kept</small></div><button class="btn" type="button" data-act="clearChats">Delete</button></div>
+            <div class="srow"><div class="stxt"><b>Reset usage stats</b><small>Tokens and response times start from zero</small></div><button class="btn" type="button" data-act="resetUsage">Reset</button></div>
+            <div class="srow"><div class="stxt"><b>Reset settings</b><small>Back to the defaults</small></div><button class="btn" type="button" data-act="resetSettings">Reset</button></div>
+          </div>
+        </div>
+        <p class="set-note" id="setNote"></p>
       </div>
     </section>
 

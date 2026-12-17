@@ -60,7 +60,7 @@
   const freshChips = (agent, n = 4) => { const out = new Set(); for (let i = 0; out.size < n && i < 60; i++) out.add(POOL[agent]()); return [...out]; };
   // ---------------- settings (kept in this browser)
   const SET_KEY = "sparky-settings-v1";
-  const DEFAULTS = { agent: "sparky", tier: "default", effort: "medium", web: false, length: "normal", tone: "friendly", lang: "auto", custom: "", enterSend: true,
+  const DEFAULTS = { theme: "light", agent: "sparky", tier: "default", effort: "medium", web: false, length: "normal", tone: "friendly", lang: "auto", custom: "", enterSend: true,
     showSparky: true, wander: true, emotes: true, point: true, scale: 100, font: "15.5", bold: false, family: "dm", leading: "1.65", width: "760", accent: "green" };
   let SET = { ...DEFAULTS, ...(() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || "{}"); } catch { return {}; } })() };
   const ACCENTS = { green: ["#18a06b", "#128a5b", "#e7f6ef"], blue: ["#1f7ae0", "#1663bb", "#e6f0fc"], purple: ["#7c4ddb", "#6538c2", "#f0eafc"], orange: ["#e0761f", "#c2600f", "#fcefe3"] };
@@ -73,6 +73,8 @@
     r.setProperty("--chat-fw", SET.bold ? "700" : "400"); r.setProperty("--font", FAMILIES[SET.family] || FAMILIES.dm);
     r.setProperty("--z", String(SET.scale / 100));
     document.body.classList.toggle("bold", !!SET.bold);
+    const sysDark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.body.classList.toggle("dark", SET.theme === "dark" || (SET.theme === "system" && sysDark));
     document.body.style.fontFamily = FAMILIES[SET.family] || FAMILIES.dm;
     for (const f of ["#sparky", "#sparkyHome"]) { const e = document.querySelector(f); if (e) e.style.display = SET.showSparky ? "" : "none"; }
     const out = document.querySelector('[data-out="scale"]'); if (out) out.textContent = SET.scale + "%";
@@ -219,17 +221,17 @@ The conversation follows. Reply to the person's latest message.`;
   // =====================================================================================
   const MD_CSS = new CSSStyleSheet();
   MD_CSS.replaceSync(`
-    :host { display: block; color: #1d2130; font: var(--chat-fw, 400) var(--chat-fs, 15.5px)/var(--chat-lh, 1.65) var(--font, "DM Sans", sans-serif); overflow-wrap: anywhere; }
+    :host { display: block; color: var(--ink, #1d2130); font: var(--chat-fw, 400) var(--chat-fs, 15.5px)/var(--chat-lh, 1.65) var(--font, "DM Sans", sans-serif); overflow-wrap: anywhere; }
     strong, b { font-weight: 800; }
     .root > :first-child { margin-top: 0; } .root > :last-child { margin-bottom: 0; }
     p, ul, ol { margin: 0 0 12px; } li > p { margin: 0; } li { margin: 2px 0; }
     h1, h2, h3, h4 { line-height: 1.25; margin: 20px 0 8px; } h1 { font-size: 21px; } h2 { font-size: 18.5px; } h3 { font-size: 16.5px; }
-    strong { font-weight: 700; } a { color: #128a5b; }
-    code { background: #f1f2f6; border: 1px solid #e9e9f0; border-radius: 6px; padding: 0 5px; font-size: .88em; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-    blockquote { border-left: 3px solid #18a06b; margin: 0 0 12px; padding: 2px 14px; color: #6b7085; }
+    strong { font-weight: 700; } a { color: var(--green2, #128a5b); }
+    code { background: var(--line2, #f1f2f6); border: 1px solid var(--line, #e9e9f0); border-radius: 6px; padding: 0 5px; font-size: .88em; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    blockquote { border-left: 3px solid var(--green, #18a06b); margin: 0 0 12px; padding: 2px 14px; color: var(--mut, #6b7085); }
     table { border-collapse: collapse; margin: 0 0 12px; display: block; overflow-x: auto; font-size: 14px; }
-    th { background: #f7f7fa; font-weight: 600; } th, td { border: 1px solid #e9e9f0; padding: 7px 12px; text-align: left; }
-    hr { border: 0; border-top: 1px solid #e9e9f0; margin: 18px 0; }
+    th { background: var(--line2, #f7f7fa); font-weight: 600; } th, td { border: 1px solid var(--line, #e9e9f0); padding: 7px 12px; text-align: left; }
+    hr { border: 0; border-top: 1px solid var(--line, #e9e9f0); margin: 18px 0; }
     .tick { font-family: ui-monospace, monospace; margin-right: 4px; color: #18a06b; }
     .code { margin: 0 0 14px; border-radius: 12px; overflow: hidden; background: #14161f; border: 1px solid #14161f; }
     .code .bar { display: flex; justify-content: space-between; align-items: center; padding: 3px 6px 3px 12px; background: #1d2030; font-size: 12px; color: #a3a8bd; }
@@ -319,7 +321,7 @@ The conversation follows. Reply to the person's latest message.`;
   }
   function saveUsage() {
     try { localStorage.setItem(USAGE_LOCAL, JSON.stringify(ledger)); } catch {}
-    if (db && uid) usageChain = usageChain.then(() => col().doc(USAGE_DOC).set({ entries: ledger, resetAt: usageResetAt })).catch(() => {});
+    // usage stays on this device only (chats sync; usage stats don't)
   }
   function addUsage(r) { mergeUsage([r]); saveUsage(); }
   const GONE = "sparky-chat-deleted-v1";
@@ -339,14 +341,14 @@ The conversation follows. Reply to the person's latest message.`;
     const timer = setTimeout(() => { if (!done) $("#saveNote").textContent = "Loading your saved chats is taking a while…"; }, 10000);
     try {
       const snap = await col().orderBy("updated", "desc").limit(300).get();
-      try { const u = await col().doc(USAGE_DOC).get(); if (u.exists) { const d2 = structuredClone(u.data()); usageResetAt = Math.max(usageResetAt, d2.resetAt || 0); mergeUsage(d2.entries); } } catch {}
+      col().doc(USAGE_DOC).delete().catch(() => {}); // remove the old synced usage copy
       done = true; clearTimeout(timer); note("Your chats are saved and private to you.");
       const usageDoc = snap.docs.find((d) => d.id === USAGE_DOC && d.exists);
-      if (usageDoc) { const u = structuredClone(usageDoc.data()); usageResetAt = Math.max(usageResetAt, u.resetAt || 0); mergeUsage(u.entries); }
+
       const stored = snap.docs.filter((d) => d.exists && d.id !== USAGE_DOC).map((d) => ({ id: d.id, ...structuredClone(d.data()) }));
       const cloud = new Map(stored.map((c) => [c.id, c.updated || 0]));
       for (const c of stored) if (gone.has(c.id)) col().doc(c.id).delete().catch(() => {});
-      merge(stored); mergeUsage(usageFromChats()); saveUsage(); refreshAll();
+      merge(stored); refreshAll();
       // upload anything made here that the cloud doesn't have yet (chats started before it connected, or saved only locally)
       for (const c of convs) if (c.messages?.length && (cloud.get(c.id) ?? -1) < (c.updated || 0)) persist(c);
     } catch (e) { done = true; clearTimeout(timer); note(`Saved in this browser only (cloud load failed: ${e?.code || "error"}).`); }
@@ -723,7 +725,21 @@ The conversation follows. Reply to the person's latest message.`;
     if (S.skin !== a.skin) { S.skin = a.skin; sparky("skin", { skin: a.skin }); }
     $("#chatAgents").hidden = !!conv?.messages.length;
   }
+  function saveSet() { try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch {} applySettings(); $("#setNote").textContent = "Saved."; }
+  for (const g of $$("[data-seg]")) g.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    const k = g.dataset.seg; SET[k] = k === "scale" ? Number(b.dataset.v) : b.dataset.v;
+    if (k === "agent") pickAgent = SET.agent;
+    fillSettings(); saveSet();
+  });
+  for (const t of $$("[data-tab]")) t.addEventListener("click", () => {
+    for (const x of $$("[data-tab]")) x.classList.toggle("on", x === t);
+    for (const p of $$("[data-pane]")) p.hidden = p.dataset.pane !== t.dataset.tab;
+  });
+  new MutationObserver(applySettings).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applySettings);
   function fillSettings() {
+    for (const g of $$("[data-seg]")) for (const b of g.querySelectorAll("button[data-v]")) b.classList.toggle("on", String(SET[g.dataset.seg]) === b.dataset.v);
     for (const e of $$("[data-set]")) { const k = e.dataset.set; if (e.type === "checkbox") e.checked = !!SET[k]; else e.value = String(SET[k]); }
     applySettings();
   }
@@ -844,7 +860,9 @@ The conversation follows. Reply to the person's latest message.`;
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => ({ draft: input.value, view }));
   applySettings();
-  merge(loadLocal()); mergeUsage(usageFromChats()); try { localStorage.setItem(USAGE_LOCAL, JSON.stringify(ledger)); } catch {}
+  // one-time switch to per-device stats: the old log mixed in other devices' usage, so start fresh here
+  try { if (!localStorage.getItem("sparky-usage-device-v2")) { ledger = []; localStorage.setItem(USAGE_LOCAL, "[]"); localStorage.setItem("sparky-usage-device-v2", "1"); } } catch {}
+  merge(loadLocal());
   startNew(false); show("home"); setBusy(false);
   note(convs.length ? "Loaded from this browser…" : "");
   if (!window.claude) { disableChat("Open this page in Claude to chat with Sparky."); return; }
