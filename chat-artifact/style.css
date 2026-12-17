@@ -370,3 +370,6 @@ button:active, .btn:active, .chips button:active, .agent:active, .seg button:act
   .view:not([hidden]), #home .grid > *, #home .hero, .set-pane > *, .wiki > *, .msg, .conv, .tip { animation: none !important; }
   .card, button, .btn { transition: none !important; }
 }
+
+.mobile-nav { display: none; }
+@media (max-width: 820px) { .mobile-nav { display: grid; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; } }

@@ -427,6 +427,7 @@ The conversation follows. Reply to the person's latest message.`;
     saveLocal(); refreshAll();   // the stats are counted from the chats that remain, so they drop at once
   }
   $("#menu").onclick = openSide; $("#scrim").onclick = closeSide;
+  for (const b of $$("[data-mnav]")) b.onclick = () => { show(b.dataset.mnav); closeSide(); };
 
   function openSide() { if (matchMedia("(max-width: 820px)").matches) { document.body.classList.add("side-open"); $("#scrim").hidden = false; } }
   function closeSide() { document.body.classList.remove("side-open"); $("#scrim").hidden = true; }
