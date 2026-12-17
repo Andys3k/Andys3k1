@@ -76,7 +76,10 @@ The conversation follows. Reply to the person's latest message.`;
     const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
     const inChat = !$("#chat").hidden;
     const slot = inChat ? $("#slotChat") : $("#slotHome");
-    const r = slot.getBoundingClientRect();
+    const r0 = slot.getBoundingClientRect();
+    // on Home he stays pinned where the banner first puts him, so scrolling the page doesn't move him
+    const sc = inChat ? 0 : $("#home").scrollTop;
+    const r = { left: r0.left, width: r0.width, height: r0.height, top: r0.top + sc, bottom: r0.bottom + sc };
     if (!r.width) { frame.style.opacity = 0; return requestAnimationFrame(place); }
     frame.style.opacity = "";
     let size, left, top;
@@ -107,7 +110,7 @@ The conversation follows. Reply to the person's latest message.`;
       transform: `scale(${S.face.toFixed(3)}, ${turnSquash.toFixed(3)})`, transformOrigin: "50% 86%" });
     // keep him inside the visible part of the view when it scrolls
     const vr = (inChat ? $("#chat") : $("#home")).getBoundingClientRect();
-    const cutTop = Math.max(0, vr.top - top), cutBottom = Math.max(0, top + size - vr.bottom);
+    const cutTop = inChat ? Math.max(0, vr.top - top) : 0, cutBottom = inChat ? Math.max(0, top + size - vr.bottom) : 0;
     frame.style.clipPath = cutTop || cutBottom ? `inset(${cutTop}px 0 ${cutBottom}px 0)` : "";
 
     // his own little life: wander, emote, doze off
@@ -214,6 +217,31 @@ The conversation follows. Reply to the person's latest message.`;
     convs = [...by.values()].sort((a, b) => b.updated - a.updated);
   }
   const note = (t) => { $("#saveNote").textContent = t; };
+  // Usage log: one small record per answer (tokens, time, model). Stats come from this, so deleting a chat
+  // doesn't take away usage that already happened. Saved in this browser and as one private cloud document.
+  const USAGE_LOCAL = "sparky-usage-v1", USAGE_DOC = "_usage";
+  let ledger = (() => { try { const v = JSON.parse(localStorage.getItem(USAGE_LOCAL) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
+  let usageChain = Promise.resolve();
+  function mergeUsage(list) {
+    const by = new Map(ledger.map((r) => [r.id, r]));
+    for (const r of list || []) if (r && r.id && !by.has(r.id)) by.set(r.id, r);
+    ledger = [...by.values()].filter((r) => Date.now() - (r.at || 0) < 400 * 864e5).sort((a, b) => a.at - b.at).slice(-3000);
+  }
+  function usageFromChats() { // records for answers already in the chats (only adds ones the log doesn't have)
+    const out = [];
+    for (const c of convs) (c.messages || []).forEach((m, i) => {
+      if (m.role !== "assistant" || !m.id) return;
+      const prev = c.messages[i - 1];
+      out.push({ id: m.id, at: m.at || c.updated, tokIn: m.tokIn || 0, tokOut: m.tokOut ?? est(m.text), ms: m.ms || 0,
+        tier: m.tierApplied || c.tier || "default", web: !!m.web, img: !!prev?.images });
+    });
+    return out;
+  }
+  function saveUsage() {
+    try { localStorage.setItem(USAGE_LOCAL, JSON.stringify(ledger)); } catch {}
+    if (db && uid) usageChain = usageChain.then(() => col().doc(USAGE_DOC).set({ entries: ledger })).catch(() => {});
+  }
+  function addUsage(r) { mergeUsage([r]); saveUsage(); }
   const GONE = "sparky-chat-deleted-v1";
   const gone = new Set((() => { try { return JSON.parse(localStorage.getItem(GONE) || "[]"); } catch { return []; } })());
   function saveGone() { try { localStorage.setItem(GONE, JSON.stringify([...gone].slice(-500))); } catch {} }
@@ -231,11 +259,14 @@ The conversation follows. Reply to the person's latest message.`;
     const timer = setTimeout(() => { if (!done) $("#saveNote").textContent = "Loading your saved chats is taking a while…"; }, 10000);
     try {
       const snap = await col().orderBy("updated", "desc").limit(300).get();
+      try { const u = await col().doc(USAGE_DOC).get(); if (u.exists) mergeUsage(structuredClone(u.data()).entries); } catch {}
       done = true; clearTimeout(timer); note("Your chats are saved and private to you.");
-      const stored = snap.docs.filter((d) => d.exists).map((d) => ({ id: d.id, ...structuredClone(d.data()) }));
+      const usageDoc = snap.docs.find((d) => d.id === USAGE_DOC && d.exists);
+      if (usageDoc) mergeUsage(structuredClone(usageDoc.data()).entries);
+      const stored = snap.docs.filter((d) => d.exists && d.id !== USAGE_DOC).map((d) => ({ id: d.id, ...structuredClone(d.data()) }));
       const cloud = new Map(stored.map((c) => [c.id, c.updated || 0]));
       for (const c of stored) if (gone.has(c.id)) col().doc(c.id).delete().catch(() => {});
-      merge(stored); refreshAll();
+      merge(stored); mergeUsage(usageFromChats()); saveUsage(); refreshAll();
       // upload anything made here that the cloud doesn't have yet (chats started before it connected, or saved only locally)
       for (const c of convs) if (c.messages?.length && (cloud.get(c.id) ?? -1) < (c.updated || 0)) persist(c);
     } catch (e) { done = true; clearTimeout(timer); note(`Saved in this browser only (cloud load failed: ${e?.code || "error"}).`); }
@@ -336,6 +367,7 @@ The conversation follows. Reply to the person's latest message.`;
   // =====================================================================================
   //  Home: usage stats
   // =====================================================================================
+  const usage = () => ledger.map((r) => ({ role: "assistant", ...r, tier: r.tier || "default" }));
   function allMsgs() {
     const out = [];
     for (const c of convs) for (const m of c.messages || []) out.push({ ...m, at: m.at || c.updated, tokOut: m.role === "assistant" ? (m.tokOut ?? est(m.text)) : 0, tokIn: m.tokIn || 0, tier: m.tierApplied || c.tier || "default", convId: c.id });
@@ -344,8 +376,7 @@ The conversation follows. Reply to the person's latest message.`;
   function renderHome() {
     const h = new Date().getHours();
     $("#greet").textContent = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-    const msgs = allMsgs(), now = new Date();
-    const answers = msgs.filter((m) => m.role === "assistant");
+    const answers = usage(), now = new Date();
 
     // tokens this month, split by model tier
     const month = answers.filter((m) => { const d = new Date(m.at); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
@@ -362,9 +393,9 @@ The conversation follows. Reply to the person's latest message.`;
 
     // getting started
     const steps = [
-      ["Start your first chat", msgs.some((m) => m.role === "user")],
+      ["Start your first chat", answers.length > 0 || convs.some((c) => c.messages?.length)],
       ["Try web search", answers.some((m) => m.web)],
-      ["Attach an image", msgs.some((m) => m.images)],
+      ["Attach an image", answers.some((m) => m.img)],
       ["Ask the Most capable model", answers.some((m) => m.tier === "complex")],
     ];
     const done = steps.filter((s) => s[1]).length, pct = Math.round(done / steps.length * 100);
@@ -432,7 +463,7 @@ The conversation follows. Reply to the person's latest message.`;
     if (range === "daily") for (let i = 13; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); buckets.push({ k: dayKey(d), label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }), full: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), out: 0, inn: 0 }); }
     else for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); buckets.push({ k: d.getFullYear() + "-" + d.getMonth(), label: d.toLocaleDateString("en-US", { month: "short" }), full: d.toLocaleDateString("en-US", { month: "long", year: "numeric" }), out: 0, inn: 0 }); }
     const idx = new Map(buckets.map((b, i) => [b.k, i]));
-    for (const m of allMsgs()) if (m.role === "assistant") {
+    for (const m of usage()) {
       const d = new Date(m.at), k = range === "daily" ? dayKey(d) : d.getFullYear() + "-" + d.getMonth();
       if (idx.has(k)) { const b = buckets[idx.get(k)]; b.out += m.tokOut; b.inn += m.tokIn; }
     }
@@ -658,6 +689,7 @@ The conversation follows. Reply to the person's latest message.`;
     try {
       const res = await sample(inputTurns, opts);
       Object.assign(live, { text: res.text, tierApplied: res.modelTierApplied || me.tier, at: Date.now(), ms: Math.round(performance.now() - t0), tokIn, tokOut: est(res.text), web });
+      addUsage({ id: live.id, at: live.at, tokIn, tokOut: live.tokOut, ms: live.ms, tier: live.tierApplied, web, img: files.length > 0 });
       if (Array.isArray(res.sources) && res.sources.length) live.sources = res.sources.filter((s) => s && typeof s.url === "string").map((s) => ({ url: String(s.url), title: String(s.title || s.url) }));
       if (res.truncated) live.note = "This answer hit the length limit and was cut off.";
       me.messages.push(live);
@@ -669,7 +701,8 @@ The conversation follows. Reply to the person's latest message.`;
         const u = me.messages.at(-1); u.refused = true; u.note = "Claude declined to answer this. Try rephrasing it.";
         pose("think"); emote("sweat");
       } else {
-        if (e?.text?.trim()) { Object.assign(live, { text: e.text, note: aborted ? "Stopped." : "Interrupted.", at: Date.now(), tokIn, tokOut: est(e.text) }); me.messages.push(live); }
+        if (e?.text?.trim()) { Object.assign(live, { text: e.text, note: aborted ? "Stopped." : "Interrupted.", at: Date.now(), tokIn, tokOut: est(e.text) }); me.messages.push(live);
+          addUsage({ id: live.id, at: live.at, tokIn, tokOut: live.tokOut, ms: 0, tier: me.tier, web, img: files.length > 0 }); }
         if (aborted) { idle(0); emote("?"); }
         else { failure = ERRORS[code] || ERRORS.upstream_error; pose("think"); emote("sweat"); sparky("shake"); }
         if (code === "not_granted" || code === "sampling_disabled") disableChat(ERRORS[code]);
@@ -691,7 +724,7 @@ The conversation follows. Reply to the person's latest message.`;
   // =====================================================================================
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => ({ draft: input.value, view }));
-  merge(loadLocal());
+  merge(loadLocal()); mergeUsage(usageFromChats()); try { localStorage.setItem(USAGE_LOCAL, JSON.stringify(ledger)); } catch {}
   startNew(false); show("home"); setBusy(false);
   note(convs.length ? "Loaded from this browser…" : "");
   if (!window.claude) { disableChat("Open this page in Claude to chat with Sparky."); return; }
