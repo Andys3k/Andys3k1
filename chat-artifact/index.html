@@ -65,12 +65,13 @@
         <div class="hero-text">
           <p class="eyebrow" id="greet">Good day</p>
           <h2>What can Sparky help with today?</h2>
+          <div class="agents" id="homeAgents" role="radiogroup" aria-label="Who to chat with"></div>
           <form id="quick" class="quick" autocomplete="off">
             <input id="quickInput" placeholder="Ask anything…" aria-label="Start a new chat">
             <button class="btn green" type="submit">Start chat</button>
           </form>
         </div>
-        <div class="hero-slot" id="slotHome" aria-hidden="true"></div>
+        <div class="hero-slot" id="slotHome" aria-hidden="true"><iframe id="sparkyHome" class="sparky-home" src="sparky/index.html?embed" title="" tabindex="-1"></iframe></div>
       </div>
 
       <div class="grid">
@@ -123,9 +124,10 @@
     <section id="chat" class="view" hidden>
       <div id="log" aria-live="polite"></div>
       <div id="empty" class="empty">
-        <img src="img/sparky-head.png" alt="" class="empty-av">
-        <h2>Hi, I'm Sparky!</h2>
-        <p>Ask me anything: questions, writing, code, ideas.</p>
+        <img src="img/sparky-head.png" alt="" class="empty-av" id="emptyAv">
+        <h2 id="emptyTitle">Hi, I'm Sparky!</h2>
+        <div class="agents" id="chatAgents" role="radiogroup" aria-label="Who to chat with"></div>
+        <p id="emptyText">Ask me anything: questions, writing, code, ideas.</p>
         <div id="chips" class="chips"></div>
       </div>
       <div class="composer-wrap">

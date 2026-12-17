@@ -21,8 +21,25 @@
   const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(n));
   const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 
-  const RULES = () => {
+  const AGENTS = {
+    sparky: { name: "Sparky", head: "img/sparky-head.png", skin: "main", blurb: "All-round helper", hello: "Ask me anything: questions, writing, code, ideas.",
+      chips: ["Explain how rainbows form", "Help me write a birthday message", "Plan a 3-day trip to Prague", "Write a Python palindrome checker"] },
+    biz: { name: "Biz Sparky", head: "img/biz-head.png", skin: "biz", blurb: "Money, business & marketing", hello: "Money, business, marketing and social media: let's grow something.",
+      chips: ["Price my product: a $12 handmade candle", "Write 5 Instagram captions for a coffee shop", "Make a simple monthly budget", "Give me a one-page business plan outline"] },
+  };
+  const agentOf = (c) => AGENTS[c?.agent] ? c.agent : "sparky";
+  let pickAgent = "sparky"; // who a new chat is with
+  const RULES = (agent = "sparky") => {
     const today = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    if (agent === "biz") return `You are Biz Sparky, the business partner in a chat app: a sharp, upbeat money-green pixel-art mascot in a tweed flat cap and a dark coat with a tie.
+
+Your focus is money and business: starting and running a business, pricing, sales, budgets and personal finance basics, marketing, branding, social media (content ideas, captions, posting plans, growth), e-commerce, negotiation and productivity at work. If someone asks about something unrelated, help briefly and steer back to how it could help their money or business.
+
+Be practical and specific: give numbers, steps, templates and examples they can use today. Lead with the answer, then the reasoning. When figures depend on their situation, say what you assumed. For investing, tax or legal questions, give general information, point out risks plainly, and suggest checking with a qualified professional for their own case. Never promise returns.
+
+Formatting: the app renders Markdown. Use short headings, bullet lists and tables for plans, budgets and comparisons. Today's date is ${today}.
+
+The conversation follows. Reply to the person's latest message.`;
     return `You are Sparky, a friendly and capable AI assistant inside a chat app. You appear as an animated electric-blue pixel-art mascot with big eyes, white gloves and yellow sneakers.
 
 Help with whatever the person asks: questions, writing, coding, analysis, planning, learning, brainstorming and everyday tasks. Be warm and direct. Give the answer first, then the detail that matters. Match length to the question.
@@ -38,7 +55,8 @@ The conversation follows. Reply to the person's latest message.`;
   //  Sparky: one transparent puppet, placed in the Home banner or walking on the message box
   // =====================================================================================
   const frame = $("#sparky");
-  const sparky = (cmd, extra = {}) => { try { frame.contentWindow?.postMessage({ sparky: cmd, ...extra }, "*"); } catch {} };
+  const homeFrame = $("#sparkyHome");
+  const sparky = (cmd, extra = {}) => { for (const f of [frame, homeFrame]) try { f.contentWindow?.postMessage({ sparky: cmd, ...extra }, "*"); } catch {} };
   const S = { face: 1, faceTo: null, pointing: false, pose: "", x: 0.78, target: null, dir: 1, walking: false, nextWander: performance.now() + 7000, nextEmote: performance.now() + 9000,
     lastAct: performance.now(), asleep: false, typingUntil: 0, size: 120 };
   function pose(p, status) {
@@ -58,7 +76,8 @@ The conversation follows. Reply to the person's latest message.`;
   const idle = (ms = 0) => { clearTimeout(S.idleT); S.idleT = setTimeout(() => pose("wave"), ms); };
   const emote = (kind) => sparky("emote", { kind });
   const wake = () => { S.lastAct = performance.now(); if (S.asleep) { S.asleep = false; sparky("sleep", { on: false }); emote("!"); } };
-  const ready = () => { S.pose = ""; pose("wave"); frame.classList.add("ready"); };
+  const ready = () => { S.pose = ""; S.skin = ""; pose("wave"); frame.classList.add("ready"); try { syncAgent(); } catch {} };
+  homeFrame.addEventListener("load", ready);
   frame.addEventListener("load", ready);
   // the frame may have finished loading before this script ran
   try { if (frame.contentDocument?.readyState === "complete" && frame.contentWindow?.location.href !== "about:blank") ready(); } catch {}
@@ -76,10 +95,9 @@ The conversation follows. Reply to the person's latest message.`;
     const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
     const inChat = !$("#chat").hidden;
     const slot = inChat ? $("#slotChat") : $("#slotHome");
-    const r0 = slot.getBoundingClientRect();
-    // on Home he stays pinned where the banner first puts him, so scrolling the page doesn't move him
-    const sc = inChat ? 0 : $("#home").scrollTop;
-    const r = { left: r0.left, width: r0.width, height: r0.height, top: r0.top + sc, bottom: r0.bottom + sc };
+    if (!inChat) { frame.style.visibility = "hidden"; if (S.walking) stopWalk(); return requestAnimationFrame(place); } // Home: the Sparky in the banner scrolls with it
+    frame.style.visibility = "";
+    const r = slot.getBoundingClientRect();
     if (!r.width) { frame.style.opacity = 0; return requestAnimationFrame(place); }
     frame.style.opacity = "";
     let size, left, top;
@@ -110,7 +128,7 @@ The conversation follows. Reply to the person's latest message.`;
       transform: `scale(${S.face.toFixed(3)}, ${turnSquash.toFixed(3)})`, transformOrigin: "50% 86%" });
     // keep him inside the visible part of the view when it scrolls
     const vr = (inChat ? $("#chat") : $("#home")).getBoundingClientRect();
-    const cutTop = inChat ? Math.max(0, vr.top - top) : 0, cutBottom = inChat ? Math.max(0, top + size - vr.bottom) : 0;
+    const cutTop = Math.max(0, vr.top - top), cutBottom = Math.max(0, top + size - vr.bottom);
     frame.style.clipPath = cutTop || cutBottom ? `inset(${cutTop}px 0 ${cutBottom}px 0)` : "";
 
     // his own little life: wander, emote, doze off
@@ -130,7 +148,7 @@ The conversation follows. Reply to the person's latest message.`;
   let lookT = 0;
   addEventListener("pointermove", (e) => {
     if (performance.now() - lookT < 40) return; lookT = performance.now();
-    const r = frame.getBoundingClientRect(); if (!r.width) return;
+    const f = view === "home" ? homeFrame : frame, r = f.getBoundingClientRect(); if (!r.width) return;
     let x = (e.clientX - r.left) / r.width; if (S.face < 0) x = 1 - x;
     sparky("look", { x, y: (e.clientY - r.top) / r.height });
   });
@@ -197,7 +215,7 @@ The conversation follows. Reply to the person's latest message.`;
   let conv = null, convs = [], busy = false, ctrl = null, pending = [], sample = null, limits = null, db = null, uid = null, view = "home";
   const thumbs = new Map();
   const uidGen = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, "");
-  const newConv = () => ({ id: uidGen(), title: "", tier: $("#tier").value, effort: $("#effort").value, web: $("#web").checked, messages: [], created: Date.now(), updated: Date.now() });
+  const newConv = () => ({ id: uidGen(), agent: pickAgent, title: "", tier: $("#tier").value, effort: $("#effort").value, web: $("#web").checked, messages: [], created: Date.now(), updated: Date.now() });
 
   const col = () => db.collection("data/users/" + uid);
   // a copy in this browser too, so stats and chats survive a reload even when the cloud save isn't available
@@ -290,7 +308,7 @@ The conversation follows. Reply to the person's latest message.`;
     $("#delChat").hidden = !(v === "chat" && conv?.messages.length);
     $("#title").textContent = v === "home" ? "Home" : conv?.title || "New chat";
     if (v === "home") renderHome();
-    refreshList();
+    refreshList(); drawAgents(); syncAgent();
   }
   function startNew(go = true) {
     if (busy) stop();
@@ -300,7 +318,7 @@ The conversation follows. Reply to the person's latest message.`;
   function openConv(id) {
     if (busy) stop();
     const c = convs.find((x) => x.id === id); if (!c) return;
-    conv = structuredClone(c); syncControls(); render(); show("chat");
+    conv = structuredClone(c); pickAgent = agentOf(conv); syncControls(); render(); show("chat");
   }
   function syncControls() { $("#tier").value = conv.tier || "default"; $("#effort").value = conv.effort || "medium"; $("#web").checked = !!conv.web; }
   const changed = () => { if (conv.messages.length) save(); };
@@ -353,7 +371,7 @@ The conversation follows. Reply to the person's latest message.`;
       const g = dayGroup(c.updated);
       if (g !== group) { nav.append(el("div", "conv-group", g)); group = g; }
       const row = el("div", "conv" + (view === "chat" && conv && c.id === conv.id ? " on" : ""));
-      const open = el("button", "open"); open.type = "button"; open.innerHTML = ICON.bubble; open.append(el("span", "", c.title || "New chat"));
+      const open = el("button", "open"); open.type = "button"; const oi = el("img"); oi.src = AGENTS[agentOf(c)].head; oi.alt = ""; open.append(oi, el("span", "", c.title || "New chat"));
       open.onclick = () => { openConv(c.id); closeSide(); };
       const del = el("button", "del"); del.type = "button"; del.innerHTML = ICON.x; del.setAttribute("aria-label", "Delete chat");
       del.onclick = () => {
@@ -413,7 +431,7 @@ The conversation follows. Reply to the person's latest message.`;
       if (i === 1) rec.append(el("div", "rc-label", "Earlier"));
       const last = [...c.messages].reverse().find((m) => m.text) || {};
       const b = el("button", "rc"); b.type = "button"; b.onclick = () => openConv(c.id);
-      const av = el("span", "av"), img = el("img"); img.src = HEAD; img.alt = ""; av.append(img);
+      const av = el("span", "av"), img = el("img"); img.src = AGENTS[agentOf(c)].head; img.alt = ""; av.append(img);
       const mins = Math.max(0, Math.round((Date.now() - c.updated) / 60000));
       const ago = mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.round(mins / 60) + "h" : Math.round(mins / 1440) + "d";
       const cls = i === 0 ? "b-green" : mins < 60 ? "b-teal" : mins < 1440 ? "b-orange" : "b-red";
@@ -532,9 +550,9 @@ The conversation follows. Reply to the person's latest message.`;
     return frag;
   }
   function botEl(m, { last, live }) {
-    const turn = el("div", "msg bot"), av = el("img", "av"); av.src = HEAD; av.alt = "";
+    const turn = el("div", "msg bot"), av = el("img", "av"); av.src = AGENTS[agentOf(conv)].head; av.alt = "";
     const main = el("div", "main"), who = el("div", "who");
-    who.append(el("b", "", "Sparky"), el("span", "", "· " + (TIER[m.tierApplied] || "Claude") + (m.ms ? ` · ${(m.ms / 1000).toFixed(1)}s` : "")));
+    who.append(el("b", "", AGENTS[agentOf(conv)].name), el("span", "", "· " + (TIER[m.tierApplied] || "Claude") + (m.ms ? ` · ${(m.ms / 1000).toFixed(1)}s` : "")));
     const body = el("div", "body"); main.append(who, body); turn.append(av, main);
     fillBot(body, m, !live);
     if (!live) {
@@ -620,8 +638,27 @@ The conversation follows. Reply to the person's latest message.`;
     save(); render(); respond(files);
   });
   $("#stop").onclick = () => stop();
-  const CHIPS = ["Explain how rainbows form", "Help me write a birthday message", "Plan a 3-day trip to Prague", "Write a Python palindrome checker"];
-  for (const c of CHIPS) { const b = el("button", "", c); b.type = "button"; b.onclick = () => { input.value = c; autosize(); updateSend(); comp.requestSubmit(); }; $("#chips").append(b); }
+  function drawAgents() {
+    for (const [box, inChat] of [[$("#homeAgents"), false], [$("#chatAgents"), true]]) {
+      box.replaceChildren();
+      for (const [k, a] of Object.entries(AGENTS)) {
+        const on = (inChat ? agentOf(conv) : pickAgent) === k;
+        const b = el("button", "agent"); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", on);
+        const im = el("img"); im.src = a.head; im.alt = ""; b.append(im, a.name, el("small", "", "· " + a.blurb));
+        b.onclick = () => { pickAgent = k; if (inChat && !conv.messages.length) conv.agent = k; drawAgents(); syncAgent(); };
+        box.append(b);
+      }
+    }
+  }
+  function syncAgent() { // greeting, suggestions and Sparky's outfit match who you're talking to
+    const k = view === "chat" ? agentOf(conv) : pickAgent, a = AGENTS[k];
+    $("#emptyAv").src = a.head; $("#emptyTitle").textContent = `Hi, I'm ${a.name}!`; $("#emptyText").textContent = a.hello;
+    $("#input").placeholder = `Message ${a.name}…`;
+    const chips = $("#chips"); chips.replaceChildren();
+    for (const c of a.chips) { const b = el("button", "", c); b.type = "button"; b.onclick = () => { input.value = c; autosize(); updateSend(); comp.requestSubmit(); }; chips.append(b); }
+    if (S.skin !== a.skin) { S.skin = a.skin; sparky("skin", { skin: a.skin }); }
+    $("#chatAgents").hidden = !!conv?.messages.length;
+  }
   function setBusy(on) { busy = on; $("#send").hidden = on; $("#stop").hidden = !on; updateSend(); }
   function stop() { ctrl?.abort(); }
   function regenerate() {
@@ -643,9 +680,9 @@ The conversation follows. Reply to the person's latest message.`;
       if (!content.trim()) content = m.role === "user" ? "(see the attached image)" : "(no answer)";
       turns.push({ role: m.role, content });
     });
-    const size = () => new Blob([RULES(), ...turns.map((t) => t.content)]).size;
+    const size = () => new Blob([RULES(agentOf(c)), ...turns.map((t) => t.content)]).size;
     while (turns.length > 1 && size() > MAX_BYTES) { turns.shift(); while (turns.length > 1 && turns[0].role !== "user") turns.shift(); }
-    return [{ role: "user", content: RULES() }, ...turns];
+    return [{ role: "user", content: RULES(agentOf(c)) }, ...turns];
   }
   const ERRORS = {
     not_granted: "This page isn't allowed to use Claude. Reload the page to be asked again.",

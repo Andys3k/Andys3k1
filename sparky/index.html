@@ -100,10 +100,31 @@ function quantizer(list) {
     l.x.putImageData(d, 0, 0);
   };
 }
-const qTube = quantizer([C.ink, C.blue, C.dblue, C.lblue]);
+// skins: "main" is the blue Sparky; "biz" is Biz Sparky (money-green fur, tweed flat cap, dark coat and tie)
+const hueShift = (hex, deg, light = 1) => { // rotate a colour's hue (used to turn blue fur green)
+  let [r, g, b] = typeof hex === 'string' ? [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) : hex.map(v => v / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0, s = 0;
+  if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+  h = (h + deg + 360) % 360; const L = Math.min(1, l * light);
+  const c = (1 - Math.abs(2 * L - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = L - c / 2;
+  const [R, G, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [R + m, G + m, B + m].map(v => Math.round(v * 255));
+};
+const toHex = (rgb) => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+const BIZ_HUE = -72, BIZ_LIGHT = .82;
+const SKINS = {
+  main: { blue: C.blue, dblue: C.dblue, lblue: C.lblue },
+  biz: { blue: toHex(hueShift(C.blue, BIZ_HUE, BIZ_LIGHT)), dblue: toHex(hueShift(C.dblue, BIZ_HUE, BIZ_LIGHT)), lblue: toHex(hueShift(C.lblue, BIZ_HUE, BIZ_LIGHT)) },
+};
+let skin = new URLSearchParams(location.search).get('skin') === 'biz' ? 'biz' : 'main';
+const Q = { main: { tube: quantizer([C.ink, C.blue, C.dblue, C.lblue]), eye: quantizer([C.ink, C.white, C.blue]) },
+            biz: { tube: quantizer([C.ink, SKINS.biz.blue, SKINS.biz.dblue, SKINS.biz.lblue]), eye: quantizer([C.ink, C.white, SKINS.biz.blue]) } };
+const qTube = (l) => Q[skin].tube(l);
 const qInk = quantizer([C.ink]);
-const qEye = quantizer([C.ink, C.white, C.blue]);
-const LY = { back: layer(), arm: layer(), hands: layer(), brow: layer(), kb: layer(), fx: layer(), shadow: layer(), eyeA: [layer(), layer()] };
+const qEye = (l) => Q[skin].eye(l);
+const qOutfit = quantizer([C.ink, '#3b3d45', '#2a2b31', '#5d606b', '#7a1f2b', '#f3eee2', '#d9a62e']);
+const LY = { outfit: layer(), back: layer(), arm: layer(), hands: layer(), brow: layer(), kb: layer(), fx: layer(), shadow: layer(), eyeA: [layer(), layer()] };
 const EYE = [layer(N, N), layer(N, N)];
 const BODYC = layer(N, N), JELLYC = layer(N, N);
 let jelly = 0;
@@ -333,13 +354,14 @@ function tube(x, p0, p1, p2, p3, w) {
   const line = (arr, col, lw) => { x.beginPath(); arr.forEach((p, i) => i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y));
     x.strokeStyle = col; x.lineWidth = lw; x.stroke(); };
   x.lineCap = 'round'; x.lineJoin = 'round';
-  line(pts, C.ink, w); line(pts, C.blue, w - 7);
+  const P = SKINS[skin];
+  line(pts, C.ink, w); line(pts, P.blue, w - 7);
   const off = s => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
     let nx = -(b.y - a.y), ny = b.x - a.x; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
     if (nx * .6 + ny < 0) { nx = -nx; ny = -ny; }
     return { x: p.x + nx * s, y: p.y + ny * s }; });
-  line(off((w - 7) / 2 - 2), C.dblue, 4.5);
-  line(off(-((w - 7) / 2 - 2.5)), C.lblue, 3);
+  line(off((w - 7) / 2 - 2), P.dblue, 4.5);
+  line(off(-((w - 7) / 2 - 2.5)), P.lblue, 3);
 }
 
 function drawLimbs() {
@@ -384,11 +406,35 @@ function drawArms() {
   ctx.drawImage(L.c, 0, 0, LN * AP, LN * AP);
 }
 
+// Biz Sparky's outfit, in the same pixel size: a dark coat with lapels, shirt and tie, and a tweed flat cap
+function drawOutfit(bx) {
+  const L = LY.outfit, x = L.x;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, LN, LN); x.setTransform(1 / AP, 0, 0, 1 / AP, 0, 0);
+  x.lineJoin = 'round';
+  // coat over the lower body, below the mouth
+  x.beginPath(); x.moveTo(178, 304); x.lineTo(338, 304); x.lineTo(346, 336); x.quadraticCurveTo(262, 362, 172, 336); x.closePath();
+  x.fillStyle = '#3b3d45'; x.fill(); x.strokeStyle = C.ink; x.lineWidth = 5; x.stroke();
+  x.beginPath(); x.moveTo(236, 304); x.lineTo(288, 304); x.lineTo(262, 342); x.closePath(); x.fillStyle = '#f3eee2'; x.fill();        // shirt
+  x.beginPath(); x.moveTo(256, 306); x.lineTo(268, 306); x.lineTo(270, 330); x.lineTo(262, 340); x.lineTo(254, 330); x.closePath();
+  x.fillStyle = '#7a1f2b'; x.fill();                                                                                                    // tie
+  x.strokeStyle = C.ink; x.lineWidth = 4; x.beginPath(); x.moveTo(228, 304); x.lineTo(258, 346); x.moveTo(296, 304); x.lineTo(266, 346); x.stroke(); // lapels
+  x.fillStyle = '#d9a62e'; for (const by of [318, 332]) { x.beginPath(); x.arc(296, by, 3.5, 0, TAU); x.fill(); }                       // buttons
+  // flat cap: a low tweed crown with a short brim at the front (he faces right)
+  x.beginPath(); x.ellipse(262, 138, 64, 26, 0, Math.PI, 0); x.lineTo(326, 148); x.lineTo(198, 148); x.closePath();
+  x.fillStyle = '#5d606b'; x.fill(); x.strokeStyle = C.ink; x.lineWidth = 5; x.stroke();
+  x.beginPath(); x.ellipse(300, 150, 52, 9, -.08, 0, TAU); x.fillStyle = '#3b3d45'; x.fill(); x.stroke();                             // brim
+  x.fillStyle = '#2a2b31'; for (let i = 0; i < 22; i++) { const a = i * 2.39, r = 12 + (i * 37 % 40); x.fillRect(262 + Math.cos(a) * r * 1.3, 128 + Math.sin(a) * r * .4, 4, 4); } // tweed flecks
+  x.fillStyle = '#2a2b31'; x.fillRect(206, 140, 118, 5);                                                                                 // band
+  qOutfit(L);
+  bx.drawImage(L.c, 0, 0, LN * AP, LN * AP);
+}
+
 function drawBody() {
   const B = R.body, bx = BODYC.x;
   bx.setTransform(1, 0, 0, 1, 0, 0); bx.clearRect(0, 0, N, N);
   if (flicker > 0) bx.filter = `brightness(${1.08 + Math.random() * .08})`;
-  bx.drawImage(IM.body, B.x, B.y);
+  bx.drawImage(skin === 'biz' && IM.bodyBiz ? IM.bodyBiz : IM.body, B.x, B.y);
+  if (skin === 'biz') drawOutfit(bx);
   bx.filter = 'none';
   // mouth: pops shut, swaps, pops open with a little overshoot
   let s = 1, m = mouth.cur;
@@ -420,7 +466,7 @@ function drawEyes(lid) {
     // eyelid
     if (lid > .01) {
       const top = e.cy - e.ry - 6, yl = e.cy - e.ry - 3 + lid * (2 * e.ry + 8);
-      x.fillStyle = C.blue; x.beginPath(); x.moveTo(e.cx - e.rx - 8, top); x.lineTo(e.cx + e.rx + 8, top);
+      x.fillStyle = SKINS[skin].blue; x.beginPath(); x.moveTo(e.cx - e.rx - 8, top); x.lineTo(e.cx + e.rx + 8, top);
       x.lineTo(e.cx + e.rx + 8, yl - 4); x.quadraticCurveTo(e.cx, yl + 8, e.cx - e.rx - 8, yl - 4); x.closePath(); x.fill();
       // the lid edge; once the lid passes the middle it stays there as a closed-eye lash line
       const ye = Math.min(yl, e.cy + e.ry * .35), sag = lid > .6 ? 8 + (lid - .6) * 14 : 8;
@@ -903,12 +949,25 @@ if (EMBED) addEventListener('message', e => {
   }
   else if (m.sparky === 'emote' && EMO[m.kind]) { life.emote = { kind: m.kind, t0: now }; if (m.kind === '!') life.shiver = .3; }
   else if (m.sparky === 'talk') { life.talk = !!m.on; }
+  else if (m.sparky === 'skin') { skin = m.skin === 'biz' ? 'biz' : 'main'; life.shiver = .4; burst(T({ x: 252, y: 215 }), 14); }
   else if (m.sparky === 'facing') { life.mirror = m.dir < 0; }
   else if (m.sparky === 'shake') { life.shiver = .6; burst(T({ x: 252, y: 215 }), 10); if (!reduce) zap(); }
   else if (m.sparky === 'bounce') { hop(); burst(T({ x: 252, y: 215 }), 12); }
 });
 window.SPARKY = { life, arms, feet, body, typing, setPose, blink: () => { blinkAt = now; }, lid: v => { lidBase = v; }, get pose() { return pose; }, get now() { return now; } };
+function makeBizBody() { // recolour only the blue fur; the yellow sparks, outline and eyes stay
+  const c = document.createElement('canvas'); c.width = IM.body.width; c.height = IM.body.height;
+  const x = c.getContext('2d'); x.drawImage(IM.body, 0, 0);
+  let d; try { d = x.getImageData(0, 0, c.width, c.height); } catch { return; }
+  const a = d.data;
+  for (let i = 0; i < a.length; i += 4) {
+    if (!a[i + 3] || a[i + 2] < a[i] + 40) continue;               // blue-ish pixels only
+    const [r, g, b] = hueShift([a[i], a[i + 1], a[i + 2]], BIZ_HUE, BIZ_LIGHT); a[i] = r; a[i + 1] = g; a[i + 2] = b;
+  }
+  x.putImageData(d, 0, 0); IM.bodyBiz = c;
+}
 loaded.then(() => {
+  makeBizBody();
   document.getElementById('load').remove();
   document.querySelector('[data-go="wave"]').classList.add('on');
   poseT = now;
