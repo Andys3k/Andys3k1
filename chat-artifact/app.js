@@ -27,6 +27,37 @@
     biz: { name: "Biz Sparky", head: "img/biz-head.png", skin: "biz", blurb: "Money, business & marketing", hello: "Money, business, marketing and social media: let's grow something.",
       chips: ["Price my product: a $12 handmade candle", "Write 5 Instagram captions for a coffee shop", "Make a simple monthly budget", "Give me a one-page business plan outline"] },
   };
+  // Starter suggestions, freshly mixed every time: templates filled with random picks (no Claude usage).
+  const pick = (a) => a[Math.random() * a.length | 0];
+  const POOL = {
+    biz: () => {
+      const biz = ["coffee shop", "dog-walking service", "handmade candle shop", "bakery", "phone repair shop", "yoga studio", "online T-shirt store", "food truck", "photography business", "tutoring service", "barbershop", "plant shop", "cleaning company", "gaming YouTube channel", "nail salon", "vintage clothing store"];
+      const plat = ["Instagram", "TikTok", "LinkedIn", "Facebook", "YouTube Shorts", "X", "Pinterest"];
+      const n = pick([3, 5, 7, 10]), price = pick([8, 12, 15, 25, 40, 60, 99, 149]), b = pick(biz);
+      return pick([
+        `Price my product: a $${price} item from my ${b}`, `Write ${n} ${pick(plat)} captions for a ${b}`, `Make a 2-week ${pick(plat)} posting plan for a ${b}`,
+        `Give me a one-page business plan outline for a ${b}`, `How do I get my first 100 customers for a ${b}?`, `Write a short ad for a ${b} with a $${price} offer`,
+        `Make a simple monthly budget on a $${pick([1500, 2200, 3000, 4500])} income`, `How much should I save from a $${pick([500, 1200, 2500])} paycheck?`,
+        `Name ideas for a new ${b}`, `Write a cold email to pitch a ${b} to local businesses`, `What KPIs should a ${b} track each week?`,
+        `Explain profit margin with a ${b} example`, `Ideas to raise prices at my ${b} without losing customers`, `Turn ${n} happy reviews into ${pick(plat)} posts for a ${b}`,
+        `Plan a launch-week promo for a ${b}`, `Compare ${pick(plat)} vs ${pick(plat)} ads for a ${b}`,
+      ]);
+    },
+    sparky: () => {
+      const city = ["Prague", "Tokyo", "Lisbon", "New York", "Rome", "Vienna", "Barcelona", "Seoul", "Amsterdam", "Iceland"];
+      const thing = ["rainbows", "black holes", "volcanoes", "the northern lights", "how planes fly", "why the sky is blue", "how batteries work", "photosynthesis", "tides", "lightning", "how Wi-Fi works", "dreams"];
+      const lang = ["Python", "JavaScript", "a spreadsheet formula", "Java", "C#"];
+      const task = ["checks for palindromes", "counts words in a sentence", "finds the biggest number in a list", "converts Celsius to Fahrenheit", "picks a random winner from a list", "reverses a string"];
+      return pick([
+        `Explain ${pick(thing)} simply`, `Plan a ${pick([2, 3, 4, 5])}-day trip to ${pick(city)}`, `Write ${pick(lang)} that ${pick(task)}`,
+        `Help me write a ${pick(["birthday", "thank-you", "get-well", "congratulations", "farewell"])} message for my ${pick(["friend", "mom", "boss", "teacher", "teammate"])}`,
+        `Give me ${pick([3, 5, 7])} fun facts about ${pick(thing)}`, `Quiz me on ${pick(["world capitals", "the solar system", "basic Spanish", "math tricks", "famous inventions"])}`,
+        `Make a ${pick(["15", "30", "45"])}-minute ${pick(["workout", "study plan", "cleaning routine"])}`, `Suggest a ${pick(["dinner", "breakfast", "snack"])} with ${pick(["eggs", "rice", "pasta", "chicken", "beans"])}`,
+        `Write a short poem about ${pick(thing)}`, `Help me name my ${pick(["cat", "dog", "plant", "robot", "band"])}`,
+      ]);
+    },
+  };
+  const freshChips = (agent, n = 4) => { const out = new Set(); for (let i = 0; out.size < n && i < 60; i++) out.add(POOL[agent]()); return [...out]; };
   const agentOf = (c) => AGENTS[c?.agent] ? c.agent : "sparky";
   let pickAgent = "sparky"; // who a new chat is with
   const RULES = (agent = "sparky") => {
@@ -655,7 +686,7 @@ The conversation follows. Reply to the person's latest message.`;
     $("#emptyAv").src = a.head; $("#emptyTitle").textContent = `Hi, I'm ${a.name}!`; $("#emptyText").textContent = a.hello;
     $("#input").placeholder = `Message ${a.name}…`;
     const chips = $("#chips"); chips.replaceChildren();
-    for (const c of a.chips) { const b = el("button", "", c); b.type = "button"; b.onclick = () => { input.value = c; autosize(); updateSend(); comp.requestSubmit(); }; chips.append(b); }
+    for (const c of freshChips(k)) { const b = el("button", "", c); b.type = "button"; b.onclick = () => { input.value = c; autosize(); updateSend(); comp.requestSubmit(); }; chips.append(b); }
     if (S.skin !== a.skin) { S.skin = a.skin; sparky("skin", { skin: a.skin }); }
     $("#chatAgents").hidden = !!conv?.messages.length;
   }
