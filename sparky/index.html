@@ -24,6 +24,11 @@
   button:focus-visible { outline:3px solid var(--yellow); outline-offset:2px; }
   button.on { background:var(--blue); border-color:var(--yellow); color:#fff; }
   #hint { opacity:.6; margin-top:8px; font-weight:400; font-size:13px; text-align:center; padding:0 12px; }
+  /* embed mode (index.html?embed): just Sparky, on a transparent background, steered by the page around him */
+  body.embed { background:transparent; }
+  body.embed #bar, body.embed #hint { display:none; }
+  body.embed #stage { width:min(100vw, 100vh); }
+  body.embed #load { display:none; }
   #load { position:fixed; inset:0; display:grid; place-items:center; font-size:14px; opacity:.7; pointer-events:none; }
 </style>
 </head>
@@ -50,6 +55,8 @@
 const R = window.RIG, N = 512, AP = 3, LN = 171, TAU = Math.PI * 2;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EMBED = new URLSearchParams(location.search).has('embed');
+if (EMBED) document.body.classList.add('embed');
 
 // ---------- small math helpers ----------
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -138,10 +145,10 @@ const BROW = {   // per eye: [dx, dy, half-width, tilt, curve] from the top of t
   focus: [[-24, -6, 10, -.15, 2], [-2, -8, 15, .16, 2]],
 };
 const POSES = {
-  wave:  { arms: [hand('open'), hand('wave')], stance: 'walk', mouth: 'type', brow: BROW.happy, lid: 0, kb: 0 },
-  cheer: { arms: [hand('cheerL'), hand('cheerR')], stance: 'walk', mouth: 'cheer', brow: BROW.up, lid: 0, kb: 0 },
+  wave:  { arms: [hand('open'), hand('wave')], stance: 'stand', mouth: 'type', brow: BROW.happy, lid: 0, kb: 0 },
+  cheer: { arms: [hand('cheerL'), hand('cheerR')], stance: 'stand', mouth: 'cheer', brow: BROW.up, lid: 0, kb: 0 },
   think: { arms: [hand('fist'), hand('chin')], stance: 'stand', mouth: 'think', brow: BROW.think, lid: .14, kb: 0 },
-  type:  { arms: [TYPE_L, TYPE_R], stance: 'walk', mouth: 'type', brow: BROW.focus, lid: .2, kb: 1 },
+  type:  { arms: [TYPE_L, TYPE_R], stance: 'stand', mouth: 'type', brow: BROW.focus, lid: .2, kb: 1 },
 };
 const STANCE = { walk: ['walkL', 'walkR'], stand: ['standL', 'standR'] };
 
@@ -158,8 +165,9 @@ function mkArm(def) {
     typing: false, ox: 0, oy: 0, od: 0 };
 }
 const arms = POSES.wave.arms.map(mkArm);
-const feet = STANCE.walk.map(s => ({ s, ...shoeAt(s), rot: 0, tw: null, lift: 0 }));
-let stance = 'walk';
+// both feet stay flat on the ground in every pose
+const feet = STANCE.stand.map(s => ({ s, ...shoeAt(s), rot: 0, tw: null, lift: 0 }));
+let stance = 'stand';
 const mouth = { cur: 'type', next: null, t0: -9, t1: -9 };
 const brow = POSES.wave.brow.map(b => b.slice());
 const gaze = { x: spring(R.gaze.wave[0][0], 160, 18), y: spring(R.gaze.wave[0][1], 160, 18) };
@@ -593,7 +601,7 @@ function drawFx(dt) {
 // =====================================================================================
 //  Update
 // =====================================================================================
-let pointer = { x: 256, y: 200, t: -9 }, auto = true, lastInput = -9;
+let pointer = { x: 256, y: 200, t: -9 }, auto = !EMBED, lastInput = -9;
 const AUTO = ['wave', 'type', 'think', 'cheer'], HOLD = { wave: 4.2, type: 7, think: 4.6, cheer: 3.4 };
 
 function update(dt) {
@@ -631,9 +639,6 @@ function update(dt) {
         if (U >= .5 && f.s !== f.tw.to.s) f.s = f.tw.to.s;
         if (U >= 1) { f.tw = null; f.rot = 0; body.y.vel += 30; spark({ x: f.x, y: f.y + 60 }, 2, .6); } }
     } else {
-      // idle foot taps: the raised foot keeps time; while thinking the front foot taps impatiently
-      if (stance === 'walk' && i === 1) tapRot = Math.pow(Math.max(0, Math.sin(s * (pose === 'type' ? 9 : 5.5))), 6) * .14;
-      if (stance === 'stand' && i === 1) tapRot = -Math.pow(Math.max(0, Math.sin(s * 4.2)), 8) * .12 * (Math.sin(s * .7) > 0);
       f.rot = tapRot;
     }
     f.lift = feetLift;
@@ -774,6 +779,7 @@ cv.addEventListener('pointerdown', e => {
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { lastInput = now; setPose(b.dataset.go); });
 document.getElementById('auto').onclick = e => { auto = !auto; e.currentTarget.classList.toggle('on', auto); lastInput = now; };
 addEventListener('keydown', e => {
+  if (EMBED) return;
   if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const ch = e.key.length === 1 ? e.key.toLowerCase() : null;
@@ -785,6 +791,24 @@ addEventListener('keydown', e => {
   if (e.key === ' ') e.preventDefault();
 });
 
+// embed mode: the page around Sparky sends commands with postMessage
+//   { sparky: 'pose', pose: 'wave' | 'cheer' | 'think' | 'type' }
+//   { sparky: 'tap', ch: 'a' }         press a key (only while typing)
+//   { sparky: 'look', x: 0..1, y: 0..1 } where the cursor is, relative to this frame
+//   { sparky: 'bounce' }               a happy bounce, feet on the ground
+if (EMBED) addEventListener('message', e => {
+  if (e.source !== window.parent) return;
+  const m = e.data; if (!m || typeof m !== 'object' || typeof m.sparky !== 'string') return;
+  lastInput = now;
+  if (m.sparky === 'pose' && POSES[m.pose]) setPose(m.pose);
+  else if (m.sparky === 'tap' && pose === 'type') {
+    typing.userT = now;
+    const ch = typeof m.ch === 'string' ? m.ch.toLowerCase() : '';
+    tapKey(KEYS.find(k => k.ch === ch) || KEYS[Math.random() * (KEYS.length - 1) | 0]);
+  }
+  else if (m.sparky === 'look' && isFinite(m.x) && isFinite(m.y)) pointer = { x: m.x * N, y: m.y * N, t: now };
+  else if (m.sparky === 'bounce') { hop(); burst(T({ x: 252, y: 215 }), 12); }
+});
 window.SPARKY = { arms, feet, body, typing, setPose, blink: () => { blinkAt = now; }, lid: v => { lidBase = v; }, get pose() { return pose; }, get now() { return now; } };
 loaded.then(() => {
   document.getElementById('load').remove();
