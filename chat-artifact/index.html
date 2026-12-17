@@ -4,19 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sparky Chat</title>
-<meta name="claude:search" content="A chat assistant page powered by Claude, where you type questions and get streamed answers with formatted text, code blocks and optional web search with sources, and can attach images. An animated electric-blue pixel-art mascot named Sparky sits beside the chat and types, thinks and cheers along with the conversation. Each person's chats are saved privately. Similar to a ChatGPT-style or Claude-style chatbot app.">
-<link rel="stylesheet" href="vendor/highlight.css">
+<meta name="claude:search" content="A chat assistant app powered by Claude with a home dashboard of usage stats (estimated tokens used, response times, messages over time, recent chats) and a sidebar of saved conversations. You chat in streamed answers with formatted text, code blocks, optional web search with sources and image attachments. An animated electric-blue pixel-art mascot named Sparky stands in the welcome banner and sits on the message box, typing and cheering along. Light, clean SaaS dashboard look like an AI chatbot admin panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app">
-  <aside id="side" aria-label="Conversations">
-    <div class="side-top">
-      <span class="brand">Sparky Chat</span>
-      <button id="newChat" class="primary" type="button">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg> New chat
-      </button>
+  <!-- icon rail -->
+  <nav id="rail" aria-label="Main">
+    <button id="logo" class="rail-logo" type="button" aria-label="Home"><img src="img/sparky-head.png" alt=""></button>
+    <button class="rail-btn on" data-nav="home" type="button" aria-label="Home" title="Home">
+      <svg viewBox="0 0 20 20"><path d="M3 9l7-6 7 6v8a1 1 0 01-1 1h-4v-5H8v5H4a1 1 0 01-1-1z"/></svg></button>
+    <button class="rail-btn" data-nav="new" type="button" aria-label="New chat" title="New chat">
+      <svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+    <button class="rail-btn" data-nav="search" type="button" aria-label="Search chats" title="Search chats">
+      <svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></svg></button>
+    <button class="rail-btn" data-nav="chat" type="button" aria-label="Current chat" title="Current chat">
+      <svg viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 011 1v8a1 1 0 01-1 1H9l-4 3v-3H4a1 1 0 01-1-1V5a1 1 0 011-1z"/></svg></button>
+  </nav>
+
+  <!-- chats sidebar -->
+  <aside id="side" aria-label="Chats">
+    <div class="side-head">
+      <span class="side-title">Sparky AI</span>
+      <button id="closeSide" class="icon sm" type="button" aria-label="Close sidebar">
+        <svg viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></svg></button>
     </div>
+    <button id="newChat" class="btn green wide" type="button">
+      <svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg> New chat</button>
+    <label class="search">
+      <svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></svg>
+      <input id="find" type="search" placeholder="Search chats" aria-label="Search chats">
+    </label>
+    <button id="homeItem" class="side-item on" type="button">
+      <svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>
+      Home</button>
+    <div class="side-label">Chats</div>
     <nav id="convs"></nav>
     <p id="saveNote" class="save-note"></p>
   </aside>
@@ -24,64 +48,119 @@
 
   <main id="main">
     <header id="top">
-      <button id="menu" class="icon" type="button" aria-label="Show conversations">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" /></svg>
-      </button>
-      <h1 id="title">New chat</h1>
-      <label class="pick">Model
-        <select id="tier">
-          <option value="quick">Quick</option>
-          <option value="default" selected>Balanced</option>
-          <option value="complex">Most capable</option>
-        </select>
-      </label>
-      <label class="pick">Effort
-        <select id="effort">
-          <option value="low">Low</option>
-          <option value="medium" selected>Medium</option>
-          <option value="high">High</option>
-        </select>
-      </label>
+      <button id="menu" class="icon" type="button" aria-label="Show chats">
+        <svg viewBox="0 0 20 20"><path d="M3 6h14M3 10h14M3 14h14"/></svg></button>
+      <h1 id="title">Home</h1>
+      <div class="top-actions">
+        <button id="delChat" class="btn ghost" type="button" hidden>
+          <svg viewBox="0 0 20 20"><path d="M5 6h10M8 6V4h4v2M6 6l1 10h6l1-10"/></svg> <span>Delete</span></button>
+        <button id="topNew" class="btn ghost" type="button">
+          <svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg> <span>New chat</span></button>
+      </div>
     </header>
 
-    <section id="log" aria-live="polite"></section>
+    <!-- ================= HOME ================= -->
+    <section id="home" class="view">
+      <div class="hero card">
+        <div class="hero-text">
+          <p class="eyebrow" id="greet">Good day</p>
+          <h2>What can Sparky help with today?</h2>
+          <form id="quick" class="quick" autocomplete="off">
+            <input id="quickInput" placeholder="Ask anything…" aria-label="Start a new chat">
+            <button class="btn green" type="submit">Start chat</button>
+          </form>
+        </div>
+        <div class="hero-slot" id="slotHome" aria-hidden="true"></div>
+      </div>
 
-    <section id="empty">
-      <h2>Hi, I'm Sparky!</h2>
-      <p>Ask me anything: questions, writing, code, ideas. I can search the web and look at images you attach.</p>
-      <div id="chips"></div>
+      <div class="grid">
+        <div class="stack">
+          <article class="card">
+            <header class="card-head"><h3>Tokens used</h3><span class="tag" id="monthTag">This month</span></header>
+            <p class="big"><span id="tokMonth">0</span> <small>est. tokens</small></p>
+            <div id="tierBars" class="tierbars"></div>
+            <ul class="legend" id="tierLegend"></ul>
+          </article>
+          <article class="card">
+            <header class="card-head"><h3>Getting started</h3></header>
+            <div class="onboard">
+              <div class="ring" id="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" class="ring-bg"/><circle cx="32" cy="32" r="26" class="ring-fg" id="ringFg"/></svg><span id="ringPct">0%</span></div>
+              <div><p class="onb-title">Get the most from Sparky</p><ol id="steps" class="steps"></ol></div>
+            </div>
+          </article>
+        </div>
+
+        <article class="card">
+          <header class="card-head"><h3>Recent chats</h3><button id="seeAll" class="btn ghost sm" type="button">See all</button></header>
+          <div id="recent" class="recent"></div>
+        </article>
+
+        <article class="card">
+          <header class="card-head"><h3>Response time</h3><span class="tag">Last 7 days</span></header>
+          <div class="gauge">
+            <svg viewBox="0 0 200 110" id="gaugeSvg"></svg>
+            <div class="gauge-val"><b id="avgTime">–</b><span>average answer time</span></div>
+          </div>
+          <ul id="days" class="days"></ul>
+        </article>
+
+        <article class="card span3">
+          <header class="card-head">
+            <h3>Tokens over time</h3>
+            <div class="chart-tools">
+              <span class="key"><i class="k-out"></i>Sparky's replies</span>
+              <span class="key"><i class="k-in"></i>Your messages</span>
+              <select id="range" aria-label="Chart range"><option value="daily">Daily</option><option value="monthly">Monthly</option></select>
+            </div>
+          </header>
+          <div id="chart" class="chart"></div>
+          <p class="foot">Token counts are estimated from text length (about 4 characters per token). Kept for your chats only, in this page.</p>
+        </article>
+      </div>
     </section>
 
-    <div id="unavailable" class="banner" hidden></div>
-
-    <form id="composer" autocomplete="off">
-      <div id="files"></div>
-      <textarea id="input" rows="1" placeholder="Message Sparky…" aria-label="Message"></textarea>
-      <div class="row">
-        <button id="attach" class="icon" type="button" aria-label="Attach images" title="Attach images" hidden>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14.5 9.5l-5 5a3.2 3.2 0 01-4.5-4.5l5.5-5.5a2.1 2.1 0 013 3L8 13a1 1 0 01-1.5-1.5L11 7" /></svg>
-        </button>
-        <input id="file" type="file" multiple hidden>
-        <label class="toggle" id="webWrap" hidden title="Let Claude search the web for current facts (slower)">
-          <input id="web" type="checkbox"> Web search
-        </label>
-        <span class="grow"></span>
-        <button id="send" class="send" type="submit" aria-label="Send">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5" /></svg>
-        </button>
-        <button id="stop" class="send stop" type="button" aria-label="Stop" hidden>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5" /></svg>
-        </button>
+    <!-- ================= CHAT ================= -->
+    <section id="chat" class="view" hidden>
+      <div id="log" aria-live="polite"></div>
+      <div id="empty" class="empty">
+        <img src="img/sparky-head.png" alt="" class="empty-av">
+        <h2>Hi, I'm Sparky!</h2>
+        <p>Ask me anything: questions, writing, code, ideas.</p>
+        <div id="chips" class="chips"></div>
       </div>
-    </form>
-    <p class="fine">Sparky runs on Claude, using your own Claude account, and can make mistakes. Check important facts.</p>
+      <div class="composer-wrap">
+        <div class="chat-slot" id="slotChat" aria-hidden="true"></div>
+        <div id="unavailable" class="banner" hidden></div>
+        <form id="composer" autocomplete="off">
+          <div id="files"></div>
+          <textarea id="input" rows="1" placeholder="Message Sparky…" aria-label="Message"></textarea>
+          <div class="row">
+            <button id="attach" class="icon sm" type="button" aria-label="Attach images" title="Attach images" hidden>
+              <svg viewBox="0 0 20 20"><path d="M14.5 9.5l-5 5a3.2 3.2 0 01-4.5-4.5l5.5-5.5a2.1 2.1 0 013 3L8 13a1 1 0 01-1.5-1.5L11 7"/></svg></button>
+            <input id="file" type="file" multiple hidden>
+            <label class="pill toggle" id="webWrap" hidden title="Let Claude search the web for current facts (slower)">
+              <input id="web" type="checkbox">
+              <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.5 2 2.5 12 0 14M10 3c-2.5 2-2.5 12 0 14"/></svg> Web search</label>
+            <label class="pill"><span class="sr">Model</span>
+              <select id="tier"><option value="quick">Quick</option><option value="default" selected>Balanced</option><option value="complex">Most capable</option></select></label>
+            <label class="pill"><span class="sr">Effort</span>
+              <select id="effort"><option value="low">Low effort</option><option value="medium" selected>Medium effort</option><option value="high">High effort</option></select></label>
+            <span class="grow"></span>
+            <button id="send" class="send" type="submit" aria-label="Send">
+              <svg viewBox="0 0 20 20"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
+            <button id="stop" class="send stop" type="button" aria-label="Stop" hidden>
+              <svg viewBox="0 0 20 20"><rect x="6" y="6" width="8" height="8" rx="1.5"/></svg></button>
+          </div>
+        </form>
+        <p class="fine">Sparky runs on Claude with your own Claude account and can make mistakes. Check important facts.</p>
+      </div>
+    </section>
   </main>
-
-  <aside id="buddy" aria-label="Sparky">
-    <iframe id="sparky" src="sparky/index.html?embed" title="Sparky, the animated mascot" tabindex="-1"></iframe>
-    <p id="status">Hi! Ask me anything.</p>
-  </aside>
 </div>
+
+<!-- Sparky: one transparent puppet that moves to the banner on Home and onto the message box in a chat -->
+<iframe id="sparky" src="sparky/index.html?embed" title="Sparky, the animated mascot" tabindex="-1" aria-hidden="true"></iframe>
+<div id="tip" class="tip" hidden></div>
 
 <script src="vendor/marked.js"></script>
 <script src="vendor/purify.js"></script>

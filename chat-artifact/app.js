@@ -1,19 +1,26 @@
 // Sparky Chat, artifact edition.
-// Claude answers through the `sample` capability: each viewer uses their own Claude account,
-// so there is no API key and no server. Each viewer's chats are kept in their own private
-// part of the artifact's database (`data/users/<id>`), which nobody else can read.
+// Claude answers through the `sample` capability (each viewer's own Claude account: no key, no server).
+// Each viewer's chats live in their own private part of the artifact's database (`data/users/<id>`).
+// Home shows usage stats worked out from those chats; token counts are estimates (about 4 characters per token).
 (async () => {
   const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const svgEl = (tag, attrs = {}) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
   const ICON = {
     copy: '<svg viewBox="0 0 20 20"><rect x="7" y="7" width="9" height="9" rx="2"/><path d="M13 7V5a1.5 1.5 0 00-1.5-1.5h-6A1.5 1.5 0 004 5v6a1.5 1.5 0 001.5 1.5H7"/></svg>',
     retry: '<svg viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3M4 4v3.5h3.5"/></svg>',
     x: '<svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg>',
     img: '<svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="M17 14l-4-4-7 6"/></svg>',
+    bubble: '<svg viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 011 1v8a1 1 0 01-1 1H9l-4 3v-3H4a1 1 0 01-1-1V5a1 1 0 011-1z"/></svg>',
   };
   const TIER = { quick: "Quick", default: "Balanced", complex: "Most capable" };
+  const TIER_COLOR = { quick: "#f2bd4b", default: "#22b3f2", complex: "#a77bf3" };
+  const HEAD = "img/sparky-head.png";
+  const est = (s) => Math.ceil(String(s || "").length / 4);
+  const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(n));
+  const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 
-  // The standing instructions. There is no system prompt here, so they go first as a user turn.
   const RULES = () => {
     const today = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
     return `You are Sparky, a friendly and capable AI assistant inside a chat app. You appear as an animated electric-blue pixel-art mascot with big eyes, white gloves and yellow sneakers.
@@ -27,49 +34,115 @@ Be honest: say when you don't know or aren't sure. Today's date is ${today}.
 The conversation follows. Reply to the person's latest message.`;
   };
 
-  // ---------------------------------------------------------------- Sparky
+  // =====================================================================================
+  //  Sparky: one transparent puppet, placed in the Home banner or walking on the message box
+  // =====================================================================================
   const frame = $("#sparky");
   const sparky = (cmd, extra = {}) => { try { frame.contentWindow?.postMessage({ sparky: cmd, ...extra }, "*"); } catch {} };
-  let sparkyPose = "", idleTimer = 0;
+  const S = { pose: "", x: 0.78, target: null, dir: 1, walking: false, nextWander: performance.now() + 7000, nextEmote: performance.now() + 9000,
+    lastAct: performance.now(), asleep: false, typingUntil: 0, size: 120 };
   function pose(p, status) {
-    clearTimeout(idleTimer);
-    if (p !== sparkyPose) { sparkyPose = p; sparky("pose", { pose: p }); }
-    if (status != null) $("#status").textContent = status;
+    clearTimeout(S.idleT);
+    if (p !== S.pose) { S.pose = p; sparky("pose", { pose: p }); }
+    if (status) S.status = status;
   }
-  const idle = (ms = 0, status) => { clearTimeout(idleTimer); idleTimer = setTimeout(() => pose("wave", status ?? "Ask me anything."), ms); };
-  frame.addEventListener("load", () => { sparkyPose = ""; pose("wave"); });
+  const idle = (ms = 0) => { clearTimeout(S.idleT); S.idleT = setTimeout(() => pose("wave"), ms); };
+  const emote = (kind) => sparky("emote", { kind });
+  const wake = () => { S.lastAct = performance.now(); if (S.asleep) { S.asleep = false; sparky("sleep", { on: false }); emote("!"); } };
+  const ready = () => { S.pose = ""; pose("wave"); frame.classList.add("ready"); };
+  frame.addEventListener("load", ready);
+  // the frame may have finished loading before this script ran
+  try { if (frame.contentDocument?.readyState === "complete" && frame.contentWindow?.location.href !== "about:blank") ready(); } catch {}
+  setTimeout(() => { if (!frame.classList.contains("ready")) ready(); }, 1500);
+
+  function walkTo(x) { // x: 0..1 along the message box
+    S.target = Math.max(0.02, Math.min(0.98, x));
+    if (Math.abs(S.target - S.x) < 0.03) { S.target = null; return; }
+    if (!S.walking) { S.walking = true; sparky("walk", { on: true }); }
+  }
+  function stopWalk() { S.target = null; if (S.walking) { S.walking = false; sparky("walk", { on: false }); } }
+
+  let lastT = performance.now();
+  function place(t) {
+    const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+    const inChat = !$("#chat").hidden;
+    const slot = inChat ? $("#slotChat") : $("#slotHome");
+    const r = slot.getBoundingClientRect();
+    if (!r.width) { frame.style.opacity = 0; return requestAnimationFrame(place); }
+    frame.style.opacity = "";
+    let size, left, top;
+    if (inChat) {
+      size = Math.min(170, Math.max(120, r.height + 70));
+      // walking: move along the box, facing the way he goes
+      if (S.target != null) {
+        const span = Math.max(1, r.width - size), speed = 70 / span; // 70 px a second
+        const d = S.target - S.x; S.dir = d > 0 ? 1 : -1;
+        S.x += Math.sign(d) * Math.min(Math.abs(d), speed * dt);
+        if (Math.abs(S.target - S.x) < 0.002) { S.x = S.target; stopWalk(); if (Math.random() < .35) emote(["note", "star", "heart"][Math.random() * 3 | 0]); }
+      }
+      left = r.left + S.x * Math.max(0, r.width - size);
+      top = r.bottom - size + size * 0.16; // feet on the top edge of the box
+    } else {
+      size = Math.min(r.width, r.height) * 1.12;
+      left = r.left + (r.width - size) / 2; top = r.bottom - size + size * 0.13;
+      if (S.walking) stopWalk();
+      S.dir = 1;
+    }
+    S.size = size;
+    Object.assign(frame.style, { width: size + "px", height: size + "px", left: left + "px", top: top + "px", transform: S.dir < 0 ? "scaleX(-1)" : "none" });
+    // keep him inside the visible part of the view when it scrolls
+    const vr = (inChat ? $("#chat") : $("#home")).getBoundingClientRect();
+    const cutTop = Math.max(0, vr.top - top), cutBottom = Math.max(0, top + size - vr.bottom);
+    frame.style.clipPath = cutTop || cutBottom ? `inset(${cutTop}px 0 ${cutBottom}px 0)` : "";
+
+    // his own little life: wander, emote, doze off
+    const quiet = !busy && t > S.typingUntil;
+    if (inChat && quiet && !S.asleep && t > S.nextWander) {
+      S.nextWander = t + 8000 + Math.random() * 10000;
+      if (S.target == null) walkTo(Math.random());
+    }
+    if (quiet && !S.asleep && t > S.nextEmote) {
+      S.nextEmote = t + 12000 + Math.random() * 16000;
+      if (!S.walking) emote(["note", "star", "heart", "?", "!", "sparkle"][Math.random() * 6 | 0]);
+    }
+    if (quiet && !S.asleep && t - S.lastAct > 45000) { S.asleep = true; stopWalk(); sparky("sleep", { on: true }); }
+    requestAnimationFrame(place);
+  }
+  requestAnimationFrame(place);
   let lookT = 0;
   addEventListener("pointermove", (e) => {
     if (performance.now() - lookT < 40) return; lookT = performance.now();
-    const r = frame.getBoundingClientRect(), s = Math.min(r.width, r.height);
-    if (!s) return;
-    sparky("look", { x: (e.clientX - (r.left + (r.width - s) / 2)) / s, y: (e.clientY - (r.top + (r.height - s) / 2)) / s });
+    const r = frame.getBoundingClientRect(); if (!r.width) return;
+    let x = (e.clientX - r.left) / r.width; if (S.dir < 0) x = 1 - x;
+    sparky("look", { x, y: (e.clientY - r.top) / r.height });
   });
+  addEventListener("pointerdown", wake); addEventListener("keydown", wake);
 
-  // ---------------------------------------------------------------- Markdown in a shadow root
+  // =====================================================================================
+  //  Markdown, sanitized, in a shadow root
+  // =====================================================================================
   const MD_CSS = new CSSStyleSheet();
   MD_CSS.replaceSync(`
-    :host { display: block; color: #ece8dc; font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
+    :host { display: block; color: #1d2130; font: 15.5px/1.65 "DM Sans", ui-sans-serif, system-ui, sans-serif; overflow-wrap: anywhere; }
     .root > :first-child { margin-top: 0; } .root > :last-child { margin-bottom: 0; }
-    p, ul, ol { margin: 0 0 12px; } li > p { margin: 0; }
-    h1, h2, h3, h4 { line-height: 1.25; margin: 20px 0 8px; } h1 { font-size: 22px; } h2 { font-size: 19px; } h3 { font-size: 17px; }
-    a { color: #7fd3ff; }
-    code { background: #232848; border-radius: 6px; padding: 1px 5px; font-size: .9em; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-    blockquote { border-left: 3px solid #00a1ff; margin: 0 0 12px; padding: 2px 14px; color: #a9a7b8; }
-    table { border-collapse: collapse; margin: 0 0 12px; display: block; overflow-x: auto; }
-    th, td { border: 1px solid #2f355c; padding: 6px 10px; text-align: left; }
-    hr { border: 0; border-top: 1px solid #2f355c; margin: 18px 0; }
-    img { max-width: 100%; }
-    .tick { font-family: ui-monospace, monospace; margin-right: 4px; }
-    .code { margin: 0 0 14px; border: 1px solid #2f355c; border-radius: 12px; overflow: hidden; background: #0d1117; }
-    .code .bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 4px 12px; background: #1a1e36; font-size: 12px; color: #a9a7b8; }
-    .code .bar button { font: inherit; background: none; border: 0; color: #a9a7b8; min-height: 32px; padding: 0 10px; border-radius: 8px; cursor: pointer; }
-    .code .bar button:hover { color: #ece8dc; background: #232848; }
+    p, ul, ol { margin: 0 0 12px; } li > p { margin: 0; } li { margin: 2px 0; }
+    h1, h2, h3, h4 { line-height: 1.25; margin: 20px 0 8px; } h1 { font-size: 21px; } h2 { font-size: 18.5px; } h3 { font-size: 16.5px; }
+    strong { font-weight: 700; } a { color: #128a5b; }
+    code { background: #f1f2f6; border: 1px solid #e9e9f0; border-radius: 6px; padding: 0 5px; font-size: .88em; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    blockquote { border-left: 3px solid #18a06b; margin: 0 0 12px; padding: 2px 14px; color: #6b7085; }
+    table { border-collapse: collapse; margin: 0 0 12px; display: block; overflow-x: auto; font-size: 14px; }
+    th { background: #f7f7fa; font-weight: 600; } th, td { border: 1px solid #e9e9f0; padding: 7px 12px; text-align: left; }
+    hr { border: 0; border-top: 1px solid #e9e9f0; margin: 18px 0; }
+    .tick { font-family: ui-monospace, monospace; margin-right: 4px; color: #18a06b; }
+    .code { margin: 0 0 14px; border-radius: 12px; overflow: hidden; background: #14161f; border: 1px solid #14161f; }
+    .code .bar { display: flex; justify-content: space-between; align-items: center; padding: 3px 6px 3px 12px; background: #1d2030; font-size: 12px; color: #a3a8bd; }
+    .code .bar button { font: inherit; background: none; border: 0; color: #a3a8bd; min-height: 30px; padding: 0 10px; border-radius: 7px; cursor: pointer; }
+    .code .bar button:hover { color: #fff; background: #2a2e44; }
     .code pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
-    .code pre code { background: none; padding: 0; font-size: 13.5px; line-height: 1.5; }
-    .hljs { color: #c9d1d9; } .hljs-keyword, .hljs-built_in, .hljs-selector-tag { color: #ff7b72; } .hljs-string, .hljs-regexp { color: #a5d6ff; }
-    .hljs-title, .hljs-title.function_ { color: #d2a8ff; } .hljs-number, .hljs-literal, .hljs-attr, .hljs-variable { color: #79c0ff; }
-    .hljs-comment { color: #8b949e; font-style: italic; } .hljs-type, .hljs-params { color: #ffa657; } .hljs-meta { color: #79c0ff; }
+    .code pre code { background: none; border: 0; padding: 0; font-size: 13.5px; line-height: 1.55; color: #d6dae8; }
+    .hljs-keyword, .hljs-built_in, .hljs-selector-tag { color: #ff8a80; } .hljs-string, .hljs-regexp { color: #9fe0b5; }
+    .hljs-title, .hljs-title.function_ { color: #c9a7ff; } .hljs-number, .hljs-literal, .hljs-attr, .hljs-variable { color: #7fd0ff; }
+    .hljs-comment { color: #7d8399; font-style: italic; } .hljs-type, .hljs-params { color: #ffc27a; } .hljs-meta { color: #7fd0ff; }
   `);
   const SANITIZE = { FORBID_TAGS: ["style", "form", "button", "textarea", "select", "option", "iframe", "object", "embed"], FORBID_ATTR: ["style", "color", "bgcolor"], RETURN_DOM_FRAGMENT: true };
   function markdown(host, src, final) {
@@ -78,129 +151,306 @@ The conversation follows. Reply to the person's latest message.`;
     const wrap = el("div", "root");
     if (window.marked && window.DOMPurify) {
       const frag = DOMPurify.sanitize(marked.parse(src, { gfm: true }), SANITIZE);
-      // task-list ticks stay as text; every other form control goes
-      for (const inp of frag.querySelectorAll("input")) {
-        if (inp.type === "checkbox") inp.replaceWith(el("span", "tick", inp.checked ? "[x]" : "[ ]")); else inp.remove();
-      }
+      for (const inp of frag.querySelectorAll("input")) { if (inp.type === "checkbox") inp.replaceWith(el("span", "tick", inp.checked ? "[x]" : "[ ]")); else inp.remove(); }
       for (const a of frag.querySelectorAll("a")) {
         if (!/^https:\/\//i.test(a.getAttribute("href") || "")) { a.replaceWith(...a.childNodes); continue; }
         a.target = "_blank"; a.rel = "noopener noreferrer";
       }
-      for (const im of frag.querySelectorAll("img")) im.remove(); // pages can't load remote images anyway
+      for (const im of frag.querySelectorAll("img")) im.remove();
       wrap.append(frag);
       for (const pre of wrap.querySelectorAll("pre")) {
         const code = pre.querySelector("code"); if (!code) continue;
         const lang = (code.className.match(/language-([\w+#-]+)/) || [])[1] || "";
         const box = el("div", "code"), bar = el("div", "bar"), copy = el("button", "", "Copy");
         copy.type = "button"; copy.onclick = () => copyText(code.textContent, copy);
-        bar.append(el("span", "", lang || "code"), copy);
-        pre.replaceWith(box); box.append(bar, pre);
+        bar.append(el("span", "", lang || "code"), copy); pre.replaceWith(box); box.append(bar, pre);
         if (final && window.hljs) { try { hljs.highlightElement(code); } catch {} }
       }
-    } else {
-      wrap.style.whiteSpace = "pre-wrap"; wrap.textContent = src;
-    }
+    } else { wrap.style.whiteSpace = "pre-wrap"; wrap.textContent = src; }
     root.replaceChildren(wrap);
   }
   async function copyText(text, btn) {
     try { await navigator.clipboard.writeText(text); const t = btn.innerHTML; btn.textContent = "Copied"; setTimeout(() => (btn.innerHTML = t), 1200); } catch {}
   }
 
-  // ---------------------------------------------------------------- state
-  let conv = null, convs = [], busy = false, ctrl = null, pending = [], sample = null, limits = null, db = null, uid = null;
-  const thumbs = new Map(); // message id -> object URLs of images attached in this visit
+  // =====================================================================================
+  //  State and storage
+  // =====================================================================================
+  let conv = null, convs = [], busy = false, ctrl = null, pending = [], sample = null, limits = null, db = null, uid = null, view = "home";
+  const thumbs = new Map();
   const uidGen = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, "");
   const newConv = () => ({ id: uidGen(), title: "", tier: $("#tier").value, effort: $("#effort").value, web: $("#web").checked, messages: [], created: Date.now(), updated: Date.now() });
 
-  // ---------------------------------------------------------------- storage: private per viewer
   const col = () => db.collection("data/users/" + uid);
-  const saving = new Map(); // chat id -> promise chain (one write at a time per document)
+  const saving = new Map();
   function persist(c) {
-    if (!db || !uid) return;
+    if (!db || !uid || !c.messages.length) return;
     const body = JSON.parse(JSON.stringify({ title: c.title, tier: c.tier, effort: c.effort, web: c.web, created: c.created, updated: c.updated,
-      messages: c.messages.map(({ id, role, text, images, sources, tierApplied, note, refused }) => ({ id, role, text, images, sources, tierApplied, note, refused })) }));
+      messages: c.messages.map(({ id, role, text, images, sources, tierApplied, note, refused, at, ms, tokIn, tokOut, web }) =>
+        ({ id, role, text, images, sources, tierApplied, note, refused, at, ms, tokIn, tokOut, web })) }));
     const run = (saving.get(c.id) || Promise.resolve()).then(() => col().doc(c.id).set(body)).catch((e) => {
       $("#saveNote").textContent = e?.code === "quota_exceeded" ? "Storage is full: delete some old chats to save new ones." : "This chat couldn't be saved just now.";
     });
     saving.set(c.id, run);
   }
   async function loadChats() {
-    if (!db || !uid) return;
     let done = false;
     const timer = setTimeout(() => { if (!done) $("#saveNote").textContent = "Loading your saved chats is taking a while…"; }, 10000);
     try {
-      const snap = await col().orderBy("updated", "desc").limit(200).get();
+      const snap = await col().orderBy("updated", "desc").limit(300).get();
       done = true; clearTimeout(timer); $("#saveNote").textContent = "Your chats are private to you.";
-      const fromStore = snap.docs.filter((d) => d.exists).map((d) => ({ id: d.id, ...structuredClone(d.data()) }));
-      const known = new Set(fromStore.map((c) => c.id));
-      convs = [...fromStore, ...convs.filter((c) => !known.has(c.id))].sort((a, b) => b.updated - a.updated);
-      refreshList();
-    } catch {
-      done = true; clearTimeout(timer); $("#saveNote").textContent = "Saved chats couldn't be loaded.";
-    }
+      const stored = snap.docs.filter((d) => d.exists).map((d) => ({ id: d.id, ...structuredClone(d.data()) }));
+      const known = new Set(stored.map((c) => c.id));
+      convs = [...stored, ...convs.filter((c) => !known.has(c.id))].sort((a, b) => b.updated - a.updated);
+      refreshList(); if (view === "home") renderHome();
+    } catch { done = true; clearTimeout(timer); $("#saveNote").textContent = "Saved chats couldn't be loaded."; }
   }
   function upsert(c) {
-    const copy = structuredClone(c);
-    const i = convs.findIndex((x) => x.id === c.id);
+    const copy = structuredClone(c), i = convs.findIndex((x) => x.id === c.id);
     if (i >= 0) convs[i] = copy; else convs.unshift(copy);
     convs.sort((a, b) => b.updated - a.updated);
   }
   function save(c = conv) { c.updated = Date.now(); upsert(c); persist(c); refreshList(); }
 
-  // ---------------------------------------------------------------- sidebar
+  // =====================================================================================
+  //  Navigation
+  // =====================================================================================
+  function show(v) {
+    view = v;
+    $("#home").hidden = v !== "home"; $("#chat").hidden = v !== "chat";
+    $$(".rail-btn").forEach((b) => b.classList.toggle("on", b.dataset.nav === v));
+    $("#homeItem").classList.toggle("on", v === "home");
+    $("#delChat").hidden = !(v === "chat" && conv?.messages.length);
+    $("#title").textContent = v === "home" ? "Home" : conv?.title || "New chat";
+    if (v === "home") renderHome();
+    refreshList();
+  }
+  function startNew(go = true) {
+    if (busy) stop();
+    conv = newConv(); pending = []; drawFiles(); syncControls(); render();
+    if (go) { show("chat"); $("#input").focus(); }
+  }
+  function openConv(id) {
+    if (busy) stop();
+    const c = convs.find((x) => x.id === id); if (!c) return;
+    conv = structuredClone(c); syncControls(); render(); show("chat");
+  }
+  function syncControls() { $("#tier").value = conv.tier || "default"; $("#effort").value = conv.effort || "medium"; $("#web").checked = !!conv.web; }
+  const changed = () => { if (conv.messages.length) save(); };
+  $("#tier").onchange = () => { conv.tier = $("#tier").value; changed(); if ($("#tier").value === "complex") emote("!"); };
+  $("#effort").onchange = () => { conv.effort = $("#effort").value; changed(); };
+  $("#web").onchange = () => { conv.web = $("#web").checked; changed(); if (conv.web) emote("sparkle"); };
+
+  $$(".rail-btn").forEach((b) => b.onclick = () => {
+    const n = b.dataset.nav;
+    if (n === "home") show("home");
+    else if (n === "new") startNew();
+    else if (n === "search") { $("#find").focus(); openSide(); }
+    else if (n === "chat") { if (!conv) startNew(false); show("chat"); }
+  });
+  $("#logo").onclick = () => show("home");
+  $("#homeItem").onclick = () => { show("home"); closeSide(); };
+  $("#newChat").onclick = () => { startNew(); closeSide(); };
+  $("#topNew").onclick = () => startNew();
+  $("#seeAll").onclick = () => { openSide(); $("#find").focus(); };
+  $("#delChat").onclick = async () => {
+    const b = $("#delChat");
+    if (!b.classList.contains("sure")) { b.classList.add("sure"); b.querySelector("span").textContent = "Click again to delete"; setTimeout(() => { b.classList.remove("sure"); b.querySelector("span").textContent = "Delete"; }, 3000); return; }
+    b.classList.remove("sure"); b.querySelector("span").textContent = "Delete";
+    removeConv(conv.id); show("home");
+  };
+  function removeConv(id) {
+    convs = convs.filter((x) => x.id !== id);
+    if (db && uid) col().doc(id).delete().catch(() => {});
+    if (conv?.id === id) startNew(false);
+    refreshList();
+  }
+  $("#menu").onclick = openSide; $("#scrim").onclick = closeSide; $("#closeSide").onclick = closeSide;
+  function openSide() { if (matchMedia("(max-width: 820px)").matches) { document.body.classList.add("side-open"); $("#scrim").hidden = false; } }
+  function closeSide() { document.body.classList.remove("side-open"); $("#scrim").hidden = true; }
+  $("#find").addEventListener("input", refreshList);
+
   function dayGroup(t) {
     const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
     return d <= 0 ? "Today" : d === 1 ? "Yesterday" : d < 7 ? "Previous 7 days" : "Older";
   }
   function refreshList() {
     const nav = $("#convs"); nav.replaceChildren();
+    const q = $("#find").value.trim().toLowerCase();
+    const list = convs.filter((c) => c.messages?.length && (!q || (c.title || "").toLowerCase().includes(q) || c.messages.some((m) => (m.text || "").toLowerCase().includes(q))));
+    if (!list.length) { nav.append(el("p", "none", q ? "No chats match." : "Your chats will show up here.")); return; }
     let group = "";
-    for (const c of convs.filter((x) => x.messages?.length)) {
+    for (const c of list) {
       const g = dayGroup(c.updated);
       if (g !== group) { nav.append(el("div", "conv-group", g)); group = g; }
-      const row = el("div", "conv" + (conv && c.id === conv.id ? " on" : ""));
-      const open = el("button", "open", c.title || "New chat"); open.type = "button";
+      const row = el("div", "conv" + (view === "chat" && conv && c.id === conv.id ? " on" : ""));
+      const open = el("button", "open"); open.type = "button"; open.innerHTML = ICON.bubble; open.append(el("span", "", c.title || "New chat"));
       open.onclick = () => { openConv(c.id); closeSide(); };
       const del = el("button", "del"); del.type = "button"; del.innerHTML = ICON.x; del.setAttribute("aria-label", "Delete chat");
-      del.onclick = async () => {
+      del.onclick = () => {
         if (!del.classList.contains("sure")) { del.classList.add("sure"); del.textContent = "Delete?"; setTimeout(() => { del.classList.remove("sure"); del.innerHTML = ICON.x; }, 3000); return; }
-        convs = convs.filter((x) => x.id !== c.id);
-        if (db && uid) col().doc(c.id).delete().catch(() => {});
-        if (conv?.id === c.id) startNew(); else refreshList();
+        removeConv(c.id); if (view === "home") renderHome(); else if (conv && !conv.messages.length) show("home");
       };
       row.append(open, del); nav.append(row);
     }
   }
 
-  function startNew() {
-    if (busy) stop();
-    conv = newConv(); pending = []; drawFiles();
-    syncControls(); render(); refreshList(); idle(0, "Ask me anything.");
+  // =====================================================================================
+  //  Home: usage stats
+  // =====================================================================================
+  function allMsgs() {
+    const out = [];
+    for (const c of convs) for (const m of c.messages || []) out.push({ ...m, at: m.at || c.updated, tokOut: m.role === "assistant" ? (m.tokOut ?? est(m.text)) : 0, tokIn: m.tokIn || 0, tier: m.tierApplied || c.tier || "default", convId: c.id });
+    return out;
   }
-  function openConv(id) {
-    if (busy) stop();
-    const c = convs.find((x) => x.id === id); if (!c) return;
-    conv = structuredClone(c);
-    syncControls(); render(); refreshList(); idle(0, "Ask me anything.");
-  }
-  function syncControls() {
-    $("#tier").value = conv.tier || "default"; $("#effort").value = conv.effort || "medium"; $("#web").checked = !!conv.web;
-    $("#title").textContent = conv.title || "New chat";
-  }
-  const changed = () => { if (conv.messages.length) save(); };
-  $("#tier").onchange = () => { conv.tier = $("#tier").value; changed(); };
-  $("#effort").onchange = () => { conv.effort = $("#effort").value; changed(); };
-  $("#web").onchange = () => { conv.web = $("#web").checked; changed(); };
+  function renderHome() {
+    const h = new Date().getHours();
+    $("#greet").textContent = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    const msgs = allMsgs(), now = new Date();
+    const answers = msgs.filter((m) => m.role === "assistant");
 
-  // ---------------------------------------------------------------- rendering
+    // tokens this month, split by model tier
+    const month = answers.filter((m) => { const d = new Date(m.at); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+    const byTier = { quick: 0, default: 0, complex: 0 };
+    for (const m of month) byTier[m.tier in byTier ? m.tier : "default"] += m.tokIn + m.tokOut;
+    const total = byTier.quick + byTier.default + byTier.complex;
+    $("#tokMonth").textContent = fmt(total);
+    $("#monthTag").textContent = now.toLocaleDateString("en-US", { month: "long" });
+    const bars = $("#tierBars"); bars.replaceChildren();
+    if (!total) bars.append(el("i", "empty-bar"));
+    else for (const t of ["quick", "default", "complex"]) if (byTier[t]) { const i = el("i"); i.style.flex = String(byTier[t]); i.style.background = TIER_COLOR[t]; bars.append(i); }
+    const leg = $("#tierLegend"); leg.replaceChildren();
+    for (const t of ["quick", "default", "complex"]) { const li = el("li"), i = el("i"); i.style.background = TIER_COLOR[t]; li.append(i, TIER[t] + " ", el("b", "", fmt(byTier[t]))); leg.append(li); }
+
+    // getting started
+    const steps = [
+      ["Start your first chat", msgs.some((m) => m.role === "user")],
+      ["Try web search", answers.some((m) => m.web)],
+      ["Attach an image", msgs.some((m) => m.images)],
+      ["Ask the Most capable model", answers.some((m) => m.tier === "complex")],
+    ];
+    const done = steps.filter((s) => s[1]).length, pct = Math.round(done / steps.length * 100);
+    $("#ringPct").textContent = pct + "%";
+    const C = 2 * Math.PI * 26, fg = $("#ringFg"); fg.style.strokeDasharray = C; fg.style.strokeDashoffset = C * (1 - pct / 100);
+    const ol = $("#steps"); ol.replaceChildren();
+    steps.forEach(([t, ok], i) => { const li = el("li", ok ? "done" : ""); li.append(el("i", "", ok ? "✓" : String(i + 1)), t); ol.append(li); });
+
+    // recent chats
+    const rec = $("#recent"); rec.replaceChildren();
+    const list = convs.filter((c) => c.messages?.length).slice(0, 5);
+    if (!list.length) rec.append(el("p", "empty-card", "No chats yet. Ask Sparky something above to get going."));
+    list.forEach((c, i) => {
+      if (i === 0) rec.append(el("div", "rc-label", "Latest"));
+      if (i === 1) rec.append(el("div", "rc-label", "Earlier"));
+      const last = [...c.messages].reverse().find((m) => m.text) || {};
+      const b = el("button", "rc"); b.type = "button"; b.onclick = () => openConv(c.id);
+      const av = el("span", "av"), img = el("img"); img.src = HEAD; img.alt = ""; av.append(img);
+      const mins = Math.max(0, Math.round((Date.now() - c.updated) / 60000));
+      const ago = mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.round(mins / 60) + "h" : Math.round(mins / 1440) + "d";
+      const cls = i === 0 ? "b-green" : mins < 60 ? "b-teal" : mins < 1440 ? "b-orange" : "b-red";
+      av.style.setProperty("--dot", i === 0 ? "var(--green)" : mins < 1440 ? "var(--orange)" : "var(--faint)");
+      const txt = el("span", "txt"); txt.append(el("span", "t", c.title || "New chat"), el("span", "s", (last.role === "assistant" ? "Sparky: " : "You: ") + (last.text || "").replace(/```[\s\S]*?(```|$)/g, " [code] ").replace(/[#*_`>|~]+/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim().slice(0, 80)));
+      b.append(av, txt, el("span", "badge " + cls, i === 0 && mins < 60 ? "Active" : ago));
+      rec.append(b);
+    });
+
+    // response time, last 7 days
+    const week = answers.filter((m) => m.ms && Date.now() - m.at < 7 * 864e5);
+    const avg = week.length ? week.reduce((s, m) => s + m.ms, 0) / week.length / 1000 : 0;
+    $("#avgTime").textContent = week.length ? (avg < 10 ? avg.toFixed(1) : Math.round(avg)) + "s" : "–";
+    drawGauge(["quick", "default", "complex"].map((t) => [TIER_COLOR[t], week.filter((m) => m.tier === t).length]));
+    const days = $("#days"); days.replaceChildren();
+    const byDay = new Map();
+    for (const m of week) { const k = dayKey(m.at); if (!byDay.has(k)) byDay.set(k, { t: m.at, v: [] }); byDay.get(k).v.push(m.ms); }
+    const dl = [...byDay.values()].sort((a, b) => b.t - a.t).slice(0, 3);
+    if (!dl.length) days.append(el("li", "", "Answer times show up after your first chat."));
+    dl.forEach((d, i) => {
+      const li = el("li"), mark = el("i"); mark.style.background = ["#a77bf3", "#22b3f2", "#f2bd4b"][i];
+      const a = d.v.reduce((s, x) => s + x, 0) / d.v.length / 1000;
+      li.append(mark, el("span", "", new Date(d.t).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })), el("b", "", (a < 10 ? a.toFixed(1) : Math.round(a)) + "s"));
+      days.append(li);
+    });
+    drawChart();
+  }
+  function drawGauge(parts) {
+    const g = $("#gaugeSvg"); g.replaceChildren();
+    const cx = 100, cy = 100, R = 80, W = 18;
+    const arc = (a0, a1, color) => {
+      const p = (a) => [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+      const [x0, y0] = p(a0), [x1, y1] = p(a1);
+      g.append(svgEl("path", { d: `M${x0} ${y0} A${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1} ${y1}`, stroke: color, "stroke-width": W, fill: "none", "stroke-linecap": "butt" }));
+    };
+    arc(Math.PI, 2 * Math.PI, "#eef0f5");
+    const total = parts.reduce((s, p) => s + p[1], 0); if (!total) return;
+    let a = Math.PI; const gap = 0.03;
+    for (const [color, n] of parts) { if (!n) continue; const span = Math.PI * n / total; arc(a + (a > Math.PI ? gap : 0), a + span, color); a += span; }
+  }
+
+  // tokens over time: Sparky's replies above the line, your messages (the prompt sent each turn) below
+  const chartBox = $("#chart");
+  function drawChart() {
+    const W = chartBox.clientWidth, H = chartBox.clientHeight; if (!W) return;
+    const range = $("#range").value, now = new Date(), buckets = [];
+    if (range === "daily") for (let i = 13; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); buckets.push({ k: dayKey(d), label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }), full: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), out: 0, inn: 0 }); }
+    else for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); buckets.push({ k: d.getFullYear() + "-" + d.getMonth(), label: d.toLocaleDateString("en-US", { month: "short" }), full: d.toLocaleDateString("en-US", { month: "long", year: "numeric" }), out: 0, inn: 0 }); }
+    const idx = new Map(buckets.map((b, i) => [b.k, i]));
+    for (const m of allMsgs()) if (m.role === "assistant") {
+      const d = new Date(m.at), k = range === "daily" ? dayKey(d) : d.getFullYear() + "-" + d.getMonth();
+      if (idx.has(k)) { const b = buckets[idx.get(k)]; b.out += m.tokOut; b.inn += m.tokIn; }
+    }
+    const raw = Math.max(1, ...buckets.map((b) => Math.max(b.out, b.inn)));
+    const mag = Math.pow(10, Math.floor(Math.log10(raw))), max = [1, 2, 2.5, 5, 10].map((f) => f * mag).find((v) => v >= raw); // a round top for the axis
+    const L = 44, B = 22, T = 8, mid = T + (H - T - B) / 2, half = (H - T - B) / 2 - 2, bw = (W - L) / buckets.length;
+    const s = svgEl("svg", { viewBox: `0 0 ${W} ${H}` });
+    for (const f of [1, 0.5, 0, -0.5, -1]) {
+      const y = mid - f * half;
+      s.append(svgEl("line", { x1: L, x2: W, y1: y, y2: y, stroke: f === 0 ? "#dcdde6" : "#f0f0f5", "stroke-dasharray": f === 0 ? "" : "3 4" }));
+      const t = svgEl("text", { x: L - 8, y: y + 4, "text-anchor": "end" }); t.textContent = fmt(Math.abs(f) * max); s.append(t);
+    }
+    const every = Math.ceil(buckets.length / Math.max(2, Math.floor((W - L) / 56)));
+    buckets.forEach((b, i) => {
+      const x = L + i * bw, w = Math.max(4, Math.min(22, bw * 0.5)), cx = x + bw / 2;
+      const hu = b.out / max * half, hd = b.inn / max * half;
+      const g = svgEl("g", { class: "bar" });
+      if (hu > 0) g.append(svgEl("rect", { x: cx - w / 2, y: mid - hu, width: w, height: hu, rx: 3, fill: "#22b3f2" }));
+      if (hd > 0) g.append(svgEl("rect", { x: cx - w / 2, y: mid + 1, width: w, height: hd, rx: 3, fill: "#f6c4b4" }));
+      const hit = svgEl("rect", { x, y: T, width: bw, height: H - T - B, fill: "transparent" });
+      hit.addEventListener("pointerenter", (e) => { g.style.opacity = .75; tip(e, b); });
+      hit.addEventListener("pointermove", (e) => tip(e, b));
+      hit.addEventListener("pointerleave", () => { g.style.opacity = 1; $("#tip").hidden = true; });
+      g.append(hit); s.append(g);
+      if (i % every === 0 || i === buckets.length - 1) { const t = svgEl("text", { x: cx, y: H - 6, "text-anchor": "middle" }); t.textContent = b.label; s.append(t); }
+    });
+    chartBox.replaceChildren(s);
+  }
+  function tip(e, b) {
+    const t = $("#tip"); t.hidden = false; t.replaceChildren();
+    t.append(el("b", "", b.full));
+    const row = (c, label, v) => { const d = el("div"), i = el("i"); i.style.background = c; d.append(i, `${label}: ${fmt(v)}`); t.append(d); };
+    row("#22b3f2", "Replies", b.out); row("#f6c4b4", "Your messages", b.inn);
+    t.style.left = Math.min(innerWidth - 180, e.clientX + 12) + "px"; t.style.top = e.clientY - 60 + "px";
+  }
+  $("#range").onchange = drawChart;
+  new ResizeObserver(() => { if (view === "home") drawChart(); }).observe(chartBox);
+
+  $("#quick").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = $("#quickInput").value.trim(); if (!v) return;
+    $("#quickInput").value = ""; startNew(); input.value = v; autosize(); updateSend(); comp.requestSubmit();
+  });
+
+  // =====================================================================================
+  //  Chat rendering
+  // =====================================================================================
   function render() {
     document.body.classList.toggle("has-chat", conv.messages.length > 0);
     const log = $("#log"); log.replaceChildren();
     conv.messages.forEach((m, i) => log.append(m.role === "user" ? userEl(m) : botEl(m, { last: i === conv.messages.length - 1 })));
     scrollDown(true);
+    if (view === "chat") { $("#title").textContent = conv.title || "New chat"; $("#delChat").hidden = !conv.messages.length; }
   }
   function userEl(m) {
-    const frag = document.createDocumentFragment(), wrap = el("div", "user"), box = el("div");
+    const frag = document.createDocumentFragment(), wrap = el("div", "msg user"), box = el("div");
     if (m.images) {
       const att = el("div", "att"), urls = thumbs.get(m.id);
       if (urls) for (const u of urls) { const img = el("img"); img.alt = "attached image"; img.src = u; att.append(img); }
@@ -213,17 +463,16 @@ The conversation follows. Reply to the person's latest message.`;
     return frag;
   }
   function botEl(m, { last, live }) {
-    const turn = el("div", "bot");
-    const who = el("div", "who"); who.append(el("b", "", "Sparky"), el("span", "", "· " + (TIER[m.tierApplied] || TIER[conv.tier] || "Claude")));
-    const body = el("div", "body");
-    turn.append(who, body);
+    const turn = el("div", "msg bot"), av = el("img", "av"); av.src = HEAD; av.alt = "";
+    const main = el("div", "main"), who = el("div", "who");
+    who.append(el("b", "", "Sparky"), el("span", "", "· " + (TIER[m.tierApplied] || "Claude") + (m.ms ? ` · ${(m.ms / 1000).toFixed(1)}s` : "")));
+    const body = el("div", "body"); main.append(who, body); turn.append(av, main);
     fillBot(body, m, !live);
     if (!live) {
       const acts = el("div", "actions");
-      const copy = el("button"); copy.type = "button"; copy.innerHTML = ICON.copy + "Copy"; copy.onclick = () => copyText(m.text, copy);
-      acts.append(copy);
+      const copy = el("button"); copy.type = "button"; copy.innerHTML = ICON.copy + "Copy"; copy.onclick = () => copyText(m.text, copy); acts.append(copy);
       if (last) { const retry = el("button"); retry.type = "button"; retry.innerHTML = ICON.retry + "Retry"; retry.onclick = () => regenerate(); acts.append(retry); }
-      turn.append(acts);
+      main.append(acts);
     }
     return turn;
   }
@@ -241,12 +490,11 @@ The conversation follows. Reply to the person's latest message.`;
     }
     if (m.note) body.append(el("p", "note", m.note));
   }
-  function scrollDown(force) {
-    const log = $("#log");
-    if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 160) log.scrollTop = log.scrollHeight;
-  }
+  function scrollDown(force) { const log = $("#log"); if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 160) log.scrollTop = log.scrollHeight; }
 
-  // ---------------------------------------------------------------- attachments (images only)
+  // =====================================================================================
+  //  Attachments, composer
+  // =====================================================================================
   async function addFiles(list) {
     const lim = limits?.images; if (!lim) return;
     for (const f of list) {
@@ -255,6 +503,7 @@ The conversation follows. Reply to the person's latest message.`;
       if (pending.length >= lim.maxCount) { flash(`At most ${lim.maxCount} images per message.`); break; }
       pending.push({ file: f, url: URL.createObjectURL(f) });
     }
+    if (pending.length) emote("heart");
     drawFiles(); updateSend();
   }
   function drawFiles() {
@@ -266,67 +515,65 @@ The conversation follows. Reply to the person's latest message.`;
       c.append(x); box.append(c);
     });
   }
-  function flash(msg) { $("#status").textContent = msg; pose("think"); idle(3000); }
+  function flash(msg) { const b = $("#unavailable"); b.textContent = msg; b.hidden = false; setTimeout(() => { if (sample) b.hidden = true; }, 4000); emote("sweat"); }
   $("#attach").onclick = () => $("#file").click();
   $("#file").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
   const comp = $("#composer");
   comp.addEventListener("dragover", (e) => { if (limits?.images) { e.preventDefault(); comp.classList.add("drop"); } });
   comp.addEventListener("dragleave", () => comp.classList.remove("drop"));
   comp.addEventListener("drop", (e) => { e.preventDefault(); comp.classList.remove("drop"); addFiles([...e.dataTransfer.files]); });
-  $("#input").addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length && limits?.images) { e.preventDefault(); addFiles(fs); } });
-
-  // ---------------------------------------------------------------- composer
   const input = $("#input");
+  input.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length && limits?.images) { e.preventDefault(); addFiles(fs); } });
   function autosize() { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; }
   function updateSend() { $("#send").disabled = busy || !sample || (!input.value.trim() && !pending.length); }
   input.addEventListener("input", () => { autosize(); updateSend(); });
+  const strollOver = () => { if (!busy && !S.walking && S.x < .85) walkTo(0.92); };
+  input.addEventListener("focus", strollOver); input.addEventListener("pointerdown", strollOver); // he strolls over towards the send button
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); comp.requestSubmit(); return; }
-    if (!busy && e.key.length === 1 && !e.metaKey && !e.ctrlKey) { pose("type", "Ooh, what are you writing?"); sparky("tap", { ch: e.key }); idle(1600); }
+    if (!busy && e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
+      S.typingUntil = performance.now() + 2500; stopWalk();
+      pose("type"); sparky("tap", { ch: e.key }); idle(1600);
+      if (e.key === "?" ) emote("?"); else if (e.key === "!") emote("!");
+    }
   });
   comp.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();
     if (busy || !sample || (!text && !pending.length)) return;
-    const msg = { id: uidGen(), role: "user", text, ...(pending.length ? { images: pending.length } : {}) };
+    const msg = { id: uidGen(), role: "user", text, at: Date.now(), ...(pending.length ? { images: pending.length } : {}) };
     const files = pending.map((p) => p.file);
     if (pending.length) thumbs.set(msg.id, pending.map((p) => p.url));
     if (!conv.title) conv.title = (text || "Image").replace(/\s+/g, " ").slice(0, 60);
     conv.messages.push(msg);
     input.value = ""; pending = []; drawFiles(); autosize();
-    save(); syncControls(); render(); respond(files);
+    emote(text.includes("?") ? "?" : "!");
+    save(); render(); respond(files);
   });
   $("#stop").onclick = () => stop();
-  $("#newChat").onclick = () => { startNew(); closeSide(); };
-  $("#menu").onclick = () => { document.body.classList.add("side-open"); $("#scrim").hidden = false; };
-  $("#scrim").onclick = closeSide;
-  function closeSide() { document.body.classList.remove("side-open"); $("#scrim").hidden = true; }
-
-  const CHIPS = ["Explain how rainbows form", "Help me write a birthday message for my friend", "Plan a 3-day trip to Prague", "Write a Python function that checks for palindromes"];
+  const CHIPS = ["Explain how rainbows form", "Help me write a birthday message", "Plan a 3-day trip to Prague", "Write a Python palindrome checker"];
   for (const c of CHIPS) { const b = el("button", "", c); b.type = "button"; b.onclick = () => { input.value = c; autosize(); updateSend(); comp.requestSubmit(); }; $("#chips").append(b); }
-
   function setBusy(on) { busy = on; $("#send").hidden = on; $("#stop").hidden = !on; updateSend(); }
   function stop() { ctrl?.abort(); }
   function regenerate() {
     if (busy) return;
     while (conv.messages.length && conv.messages.at(-1).role === "assistant") conv.messages.pop();
     const u = conv.messages.at(-1); if (!u) return;
-    delete u.refused; delete u.note;
-    save(); render(); respond([]);
+    delete u.refused; delete u.note; save(); render(); respond([]);
   }
 
-  // ---------------------------------------------------------------- asking Claude
+  // =====================================================================================
+  //  Asking Claude
+  // =====================================================================================
   const MAX_BYTES = 200 * 1024;
   function buildInput(c) {
-    const turns = [];
-    const msgs = c.messages.filter((m) => !m.refused);
+    const turns = [], msgs = c.messages.filter((m) => !m.refused);
     msgs.forEach((m, i) => {
       let content = m.text || "";
       if (m.role === "user" && m.images && i !== msgs.length - 1) content = `[I shared ${m.images === 1 ? "an image" : m.images + " images"} here earlier.]\n` + content;
       if (!content.trim()) content = m.role === "user" ? "(see the attached image)" : "(no answer)";
       turns.push({ role: m.role, content });
     });
-    // keep the instructions; drop the oldest turns if the chat gets very long
     const size = () => new Blob([RULES(), ...turns.map((t) => t.content)]).size;
     while (turns.length > 1 && size() > MAX_BYTES) { turns.shift(); while (turns.length > 1 && turns[0].role !== "user") turns.shift(); }
     return [{ role: "user", content: RULES() }, ...turns];
@@ -342,15 +589,14 @@ The conversation follows. Reply to the person's latest message.`;
     prompt_too_large: "This chat has grown too long. Start a new chat to keep going.",
     upstream_error: "Something went wrong reaching Claude. Try again.",
   };
-
   async function respond(files) {
-    setBusy(true);
-    pose("think", "Thinking…");
-    const me = conv;
+    setBusy(true); stopWalk(); wake();
+    pose("think");
+    const me = conv, t0 = performance.now();
     const live = { id: uidGen(), role: "assistant", text: "", tierApplied: me.tier };
     const turn = botEl(live, { live: true }), body = turn.querySelector(".body");
     $("#log").append(turn); scrollDown(true);
-    let lastDraw = 0, drawT = 0, lastTap = 0;
+    let lastDraw = 0, drawT = 0, lastTap = 0, started = false;
     const draw = () => {
       clearTimeout(drawT);
       const go = () => { lastDraw = performance.now(); if (me === conv) { fillBot(body, live, false); scrollDown(); } };
@@ -358,70 +604,60 @@ The conversation follows. Reply to the person's latest message.`;
     };
     ctrl = new AbortController();
     const web = !!(me.web && limits?.webSearch);
+    const inputTurns = buildInput(me);
+    const tokIn = Math.ceil(new Blob(inputTurns.map((t) => t.content)).size / 4);
     const opts = {
       signal: ctrl.signal, cache: false, modelTier: me.tier, effort: me.effort,
-      ...(web ? { webSearch: true } : {}),
-      ...(files.length ? { images: files } : {}),
+      ...(web ? { webSearch: true } : {}), ...(files.length ? { images: files } : {}),
       onText: ({ text, delta }) => {
         live.text = text; draw();
-        pose("type", "Writing…");
+        if (!started) { started = true; pose("type"); }
         const t = performance.now();
         if (t - lastTap > 70) { lastTap = t; sparky("tap", { ch: delta.trim().slice(-1) }); }
       },
     };
-    if (web) $("#status").textContent = "Thinking (and maybe searching the web)…";
     let failure = null, aborted = false;
     try {
-      const res = await sample(buildInput(me), opts);
-      live.text = res.text; live.tierApplied = res.modelTierApplied || me.tier;
+      const res = await sample(inputTurns, opts);
+      Object.assign(live, { text: res.text, tierApplied: res.modelTierApplied || me.tier, at: Date.now(), ms: Math.round(performance.now() - t0), tokIn, tokOut: est(res.text), web });
       if (Array.isArray(res.sources) && res.sources.length) live.sources = res.sources.filter((s) => s && typeof s.url === "string").map((s) => ({ url: String(s.url), title: String(s.title || s.url) }));
       if (res.truncated) live.note = "This answer hit the length limit and was cut off.";
       me.messages.push(live);
-      pose("cheer", "Done!"); sparky("bounce"); idle(2600);
+      pose("cheer"); sparky("bounce"); emote(Math.random() < .5 ? "heart" : "star"); idle(2600);
     } catch (e) {
       const code = e?.code || "upstream_error";
       if (code === "cancelled") aborted = true;
       if (code === "refused") {
         const u = me.messages.at(-1); u.refused = true; u.note = "Claude declined to answer this. Try rephrasing it.";
-        pose("think", "Hmm, I can't help with that one.");
+        pose("think"); emote("sweat");
       } else {
-        if (e?.text?.trim()) { live.text = e.text; live.note = aborted ? "Stopped." : "Interrupted."; me.messages.push(live); }
-        if (aborted) idle(0, "Stopped. What next?");
-        else { failure = ERRORS[code] || ERRORS.upstream_error; pose("think", "Something went wrong."); }
+        if (e?.text?.trim()) { Object.assign(live, { text: e.text, note: aborted ? "Stopped." : "Interrupted.", at: Date.now(), tokIn, tokOut: est(e.text) }); me.messages.push(live); }
+        if (aborted) { idle(0); emote("?"); }
+        else { failure = ERRORS[code] || ERRORS.upstream_error; pose("think"); emote("sweat"); sparky("shake"); }
         if (code === "not_granted" || code === "sampling_disabled") disableChat(ERRORS[code]);
       }
     }
-    save(me);
-    setBusy(false); ctrl = null;
+    save(me); setBusy(false); ctrl = null; S.lastAct = performance.now();
     if (me === conv) { render(); if (failure) showProblem(failure); }
   }
   function showProblem(msg) {
-    const p = el("div", "problem bot"); p.append(el("div", "", msg));
+    const p = el("div", "problem"); p.append(el("div", "", msg));
     const acts = el("div", "actions"), retry = el("button"); retry.type = "button"; retry.innerHTML = ICON.retry + "Try again";
     retry.onclick = () => regenerate(); acts.append(retry); p.append(acts);
     $("#log").append(p); scrollDown(true);
   }
-  function disableChat(msg) {
-    sample = null;
-    const b = $("#unavailable"); b.textContent = msg; b.hidden = false;
-    updateSend();
-  }
+  function disableChat(msg) { sample = null; const b = $("#unavailable"); b.textContent = msg; b.hidden = false; updateSend(); }
 
-  // ---------------------------------------------------------------- reload-safe draft
+  // =====================================================================================
+  //  Start
+  // =====================================================================================
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ draft: input.value, chat: conv?.id }));
-
-  // ---------------------------------------------------------------- start
-  startNew();
-  setBusy(false);
-  $("#saveNote").textContent = "";
+  hot?.snapshot?.(() => ({ draft: input.value, view }));
+  startNew(false); show("home"); setBusy(false);
   if (!window.claude) { disableChat("Open this page in Claude to chat with Sparky."); return; }
-
-  // capabilities arrive asynchronously; the page works (read-only) until they do
   claude.use("sample").then(async (s) => {
     if (!s) { disableChat("Chatting with Claude isn't available in this view."); return; }
-    sample = s;
-    limits = await s.limits().catch(() => null);
+    sample = s; limits = await s.limits().catch(() => null);
     $("#attach").hidden = !limits?.images;
     if (limits?.images) $("#file").accept = limits.images.mediaTypes.join(",");
     $("#webWrap").hidden = !limits?.webSearch;
@@ -432,12 +668,8 @@ The conversation follows. Reply to the person's latest message.`;
     if (!d || !id) { $("#saveNote").textContent = "Chats in this view aren't saved after you leave."; return; }
     db = d; uid = id;
     await loadChats();
-    for (const c of convs) if (c.messages?.length && !c.messages.every((m) => m.id)) c.messages.forEach((m) => (m.id ||= uidGen()));
-    if (conv.messages.length) persist(conv); // a chat started before storage was ready
+    if (conv.messages.length) persist(conv);
   });
-  const restore = (data) => {
-    if (!data) return;
-    if (data.draft && !input.value) { input.value = data.draft; autosize(); updateSend(); }
-  };
+  const restore = (data) => { if (data?.draft && !input.value) { input.value = data.draft; autosize(); updateSend(); } };
   if (hot?.ready) hot.ready(restore); else restore(hot?.data);
 })();

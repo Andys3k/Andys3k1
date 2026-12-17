@@ -56,7 +56,7 @@ const R = window.RIG, N = 512, AP = 3, LN = 171, TAU = Math.PI * 2;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EMBED = new URLSearchParams(location.search).has('embed');
-if (EMBED) document.body.classList.add('embed');
+if (EMBED) { document.body.classList.add('embed'); document.documentElement.style.colorScheme = 'light'; } // same scheme as the page around him, or browsers paint a solid backdrop
 
 // ---------- small math helpers ----------
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -149,6 +149,10 @@ const POSES = {
   cheer: { arms: [hand('cheerL'), hand('cheerR')], stance: 'stand', mouth: 'cheer', brow: BROW.up, lid: 0, kb: 0 },
   think: { arms: [hand('fist'), hand('chin')], stance: 'stand', mouth: 'think', brow: BROW.think, lid: .14, kb: 0 },
   type:  { arms: [TYPE_L, TYPE_R], stance: 'stand', mouth: 'type', brow: BROW.focus, lid: .2, kb: 1 },
+  walk:  { arms: [hand('open'), { g: 'open', flip: true, x: 2 * 258 - wristOf('open').x, y: wristOf('open').y, d: Math.PI - G.open.ang }],
+           stance: 'stand', mouth: 'type', brow: BROW.happy, lid: 0, kb: 0 },
+  sleep: { arms: [hand('open'), { g: 'open', flip: true, x: 2 * 258 - wristOf('open').x, y: wristOf('open').y + 6, d: Math.PI - G.open.ang }],
+           stance: 'stand', mouth: 'think', brow: BROW.focus, lid: .95, kb: 0 },
 };
 const STANCE = { walk: ['walkL', 'walkR'], stand: ['standL', 'standR'] };
 
@@ -179,6 +183,9 @@ const mkHand = (x, y) => ({ x: spring(x, 520, 32), y: spring(y, 520, 32), press:
 const typing = { next: 0, hands: [mkHand(TYPE_L.x, TYPE_L.y), mkHand(TYPE_R.x, TYPE_R.y)],
   burst: 0, userT: -9, pointUntil: 0, pointing: false, last: 1 };
 const timers = [];
+// little bits of life on top of the poses
+const life = { walk: false, walkT: 0, sleep: false, back: 'wave', shiver: 0, nextShiver: 5, emote: null, nextZ: 0,
+  lookUntil: 0, lookX: 0, lookY: 0, nextLook: 3, tickled: -9 };
 const later = (dt, fn) => timers.push({ t: now + dt, fn });
 
 // =====================================================================================
@@ -545,6 +552,45 @@ function drawShadow() {
   ctx.drawImage(L.c, 0, 0, LN * AP, LN * AP); ctx.globalAlpha = 1;
 }
 
+const EMO = {
+  '!': { c: '#e5484d', p: ['##', '##', '##', '##', '##', '..', '##'] },
+  '?': { c: '#2f7cf6', p: ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..'] },
+  heart: { c: '#f0466e', p: ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'] },
+  note: { c: '#8b5cf6', p: ['..####', '..#..#', '..#..#', '..#..#', '###.##', '###.##'] },
+  star: { c: '#f2b300', p: ['...#...', '..###..', '#######', '.#####.', '..###..', '.##.##.', '.#...#.'] },
+  sparkle: { c: '#18a06b', p: ['#..#..#', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '#..#..#'] },
+  sweat: { c: '#3aa0ff', bare: true, p: ['..#..', '.###.', '#####', '#####', '.###.'] },
+  zzz: { c: '#6b7085', bare: true, p: ['####', '..#.', '.#..', '####'] },
+};
+function drawEmote(px) {
+  const e = life.emote; if (!e) return;
+  const age = now - e.t0, dur = e.kind === 'zzz' ? 2 : 1.8;
+  if (age > dur) { life.emote = null; return; }
+  const E = EMO[e.kind]; if (!E) { life.emote = null; return; }
+  const K = 4;                                   // one emote pixel = 4 art pixels, so it reads even when Sparky is small
+  const fx = LY.fx.x, blk = (x, y, c) => { fx.fillStyle = c; fx.fillRect(x, y, K, K); };
+  const w = E.p[0].length * K, h = E.p.length * K;
+  const pop = Math.min(1, age / .12), rise = e.kind === 'zzz' ? age * 14 : pop * 6 + age * 3;
+  const anchor = e.kind === 'sweat' ? T({ x: 150, y: 150 }) : T({ x: 340, y: 105 });
+  let ax = Math.round(anchor.x / AP - w / 2), ay = Math.max(2, Math.round(anchor.y / AP - h - rise));
+  fx.globalAlpha = (age > dur - .3 ? (dur - age) / .3 : 1) * (e.kind === 'zzz' ? 1 : (.4 + .6 * pop));
+  if (e.kind === 'zzz') { // three Zs of growing size drifting up
+    for (let k = 0; k < 3; k++) { const kk = age * 1.5 - k * .45; if (kk < 0) continue;
+      const kz = K - 1 + Math.min(k, 1), zx = ax + k * 18 - 10 + Math.round(Math.sin(kk * 3) * 2), zy = Math.max(1, ay + 20 - k * 16);
+      E.p.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') { fx.fillStyle = E.c; fx.fillRect(zx + x * kz, zy + y * kz, kz, kz); } })); }
+    fx.globalAlpha = 1; return;
+  }
+  if (!E.bare) { // white speech bubble: rounded, outlined, with a tail pointing at his head
+    const pad = 3, x0 = ax - pad, y0 = ay - pad, x1 = ax + w + pad, y1 = ay + h + pad, B = 2;
+    fx.fillStyle = C.ink; fx.fillRect(x0 + B, y0, x1 - x0 - 2 * B, y1 - y0); fx.fillRect(x0, y0 + B, x1 - x0, y1 - y0 - 2 * B);
+    fx.fillStyle = C.white; fx.fillRect(x0 + B, y0 + B, x1 - x0 - 2 * B, y1 - y0 - 2 * B);
+    fx.fillStyle = C.ink; fx.fillRect(x0 + 2, y1, 5, 2); fx.fillRect(x0, y1 + 2, 4, 2);
+    fx.fillStyle = C.white; fx.fillRect(x0 + 4, y1 - 2, 3, 2);
+  }
+  E.p.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') blk(ax + x * K, ay + y * K, E.c); }));
+  fx.globalAlpha = 1;
+}
+
 function drawFx(dt) {
   const L = LY.fx, x = L.x, px = (X, Y, c) => { x.fillStyle = c; x.fillRect(X, Y, 1, 1); };
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, LN, LN);
@@ -582,6 +628,7 @@ function drawFx(dt) {
       }
     }
   }
+  drawEmote(px);
   // thought bubbles while thinking
   thought.a = clamp(thought.a + (thought.on ? dt * 3 : -dt * 5), 0, 1);
   if (thought.a > 0) {
@@ -616,8 +663,17 @@ function update(dt) {
   if (pose === 'cheer') { br = Math.sin(s * 6); by = -Math.abs(Math.sin(s * 3)) * 4; }
   if (pose === 'type') br *= .6;
   body.sy.t = 1 + br * .018; body.sx.t = 1 - br * .014; body.rot.t = rot + (pointer.x - 256) / 256 * .04 * (now - pointer.t < 2);
+  if (life.walk) { life.walkT += dt; const ph = life.walkT * TAU * 1.9;
+    by = -Math.abs(Math.cos(ph)) * 7; rot = .05 + Math.sin(ph) * .035; br = Math.sin(ph * 2) * .6; }
+  if (life.sleep) { br = Math.sin(s * 1.3) * 1.7; rot = .07 + Math.sin(s * 1.3) * .015; }
+  body.sy.t = 1 + br * .018; body.sx.t = 1 - br * .014;
+  if (life.walk || life.sleep) body.rot.t = rot;
   body.y.t = by; body.x.t = 0;
   for (const k in body) sstep(body[k], dt);
+  // electric shivers: now and then on his own, and when something startles him
+  life.nextShiver -= dt;
+  if (life.nextShiver <= 0 && !life.sleep) { life.nextShiver = rnd(7, 18); life.shiver = rnd(.25, .45); if (!reduce) { zap(); flicker = .1; } }
+  if (life.shiver > 0) { life.shiver -= dt; body.x.v += (Math.random() - .5) * 7; body.rot.v += (Math.random() - .5) * .03; jelly = Math.max(jelly, 1.2); }
 
   // ---- jump
   if (jump.air) { jump.vy += 2300 * dt; jump.y += jump.vy * dt;
@@ -638,8 +694,14 @@ function update(dt) {
         f.rot = -Math.sin(Math.PI * U) * .22 * (i ? -1 : 1);
         if (U >= .5 && f.s !== f.tw.to.s) f.s = f.tw.to.s;
         if (U >= 1) { f.tw = null; f.rot = 0; body.y.vel += 30; spark({ x: f.x, y: f.y + 60 }, 2, .6); } }
+    } else if (life.walk) {
+      const base = shoeAt(STANCE[stance][i]), ph = life.walkT * TAU * 1.9 + i * Math.PI, up = Math.max(0, Math.sin(ph));
+      f.x = base.x + Math.cos(ph) * 12; f.y = base.y - up * 16; f.rot = -up * .18;
+      if (up > .98 && Math.random() < .3) spark({ x: f.x, y: base.y + 60 }, 1, .5);
     } else {
-      f.rot = tapRot;
+      const base = shoeAt(STANCE[stance][i]);
+      f.x = lerp(f.x, base.x, Math.min(1, dt * 14)); f.y = lerp(f.y, base.y, Math.min(1, dt * 14));
+      f.rot = lerp(f.rot, tapRot, Math.min(1, dt * 14));
     }
     f.lift = feetLift;
   });
@@ -678,6 +740,9 @@ function update(dt) {
       if (pose === 'think' && i === 1) { const tap = Math.pow(Math.max(0, Math.sin(s * TAU * 2.4)), 4) * (Math.sin(s * 1.1) > -.2);
         od = -tap * .12; oy = -tap * 2; }
       if (pose === 'think' && i === 0) { oy = Math.sin(s * 1.4) * 2; od = Math.sin(s * 1.4) * .05; }
+      if (pose === 'walk') { const ph = life.walkT * TAU * 1.9 + (i ? 0 : Math.PI);
+        od = Math.sin(ph) * .45 * (i ? -1 : 1); ox = Math.sin(ph) * 10; oy = -Math.abs(Math.sin(ph)) * 3; }
+      if (pose === 'sleep') { oy = Math.sin(s * 1.3 + i) * 2; }
       if (a.typing) {
         const H = typing.hands[i]; sstep(H.x, dt); sstep(H.y, dt);
         ox = H.x.v - a.tx; oy = H.y.v - a.ty + H.dip * 3;
@@ -700,12 +765,17 @@ function update(dt) {
   brow.forEach((b, i) => b.forEach((v, j) => b[j] = lerp(v, tb[i][j], Math.min(1, dt * 10))));
   if (pose === 'cheer') { brow[0][1] += Math.sin(s * 6) * .3; brow[1][1] += Math.sin(s * 6) * .3; }
   // gaze: the cursor if it moved recently, otherwise the pose's own look with small eye darts
-  let gx = (R.gaze[pose][0][0] + R.gaze[pose][1][0]) / 2, gy = (R.gaze[pose][0][1] + R.gaze[pose][1][1]) / 2;
+  let gx = ((R.gaze[pose] || R.gaze.wave)[0][0] + (R.gaze[pose] || R.gaze.wave)[1][0]) / 2, gy = ((R.gaze[pose] || R.gaze.wave)[0][1] + (R.gaze[pose] || R.gaze.wave)[1][1]) / 2;
   if (pose === 'type') {
     const H = typing.hands[typing.last]; gx = clamp((H.x.v - 262) / 90, -.5, .5); gy = .5;
     if (typing.pointing) { gx = 0; gy = 0; }
   }
   if (pose === 'think') { gx += Math.sin(s * .8) * .15; }
+  life.nextLook -= dt;
+  if (life.nextLook <= 0) { life.nextLook = rnd(2.5, 6.5);
+    if (!life.sleep && now - pointer.t > 1.6 && pose !== 'type') { life.lookUntil = now + rnd(.6, 1.4); life.lookX = rnd(-.8, .8); life.lookY = rnd(-.6, .4); } }
+  if (now < life.lookUntil) { gx = life.lookX; gy = life.lookY; }
+  if (life.walk) { gx = .55; gy = .1; }
   if (now - pointer.t < 1.6 && !(pose === 'type' && now - typing.userT < 1)) {
     const T0 = T({ x: 280, y: 215 }); gx = clamp((pointer.x - T0.x) / 160, -.9, .9); gy = clamp((pointer.y - T0.y) / 160, -.9, .9);
   }
@@ -737,6 +807,7 @@ function blinkVal(dt) {
     c = blinkT < d / 2 ? blinkT / (d / 2) : 1 - (blinkT - d / 2) / (d / 2);
     if (blinkT >= d) { blinkT = -1; c = 0; blinkAt = now + (Math.random() < .2 ? .2 : rnd(1.8, 4.8)); }
   }
+  if (life.sleep && now > life.nextZ) { life.nextZ = now + 2.2; life.emote = { kind: 'zzz', t0: now }; }
   return clamp(Math.max(c, lidBase), 0, 1);
 }
 
@@ -800,16 +871,34 @@ if (EMBED) addEventListener('message', e => {
   if (e.source !== window.parent) return;
   const m = e.data; if (!m || typeof m !== 'object' || typeof m.sparky !== 'string') return;
   lastInput = now;
-  if (m.sparky === 'pose' && POSES[m.pose]) setPose(m.pose);
+  if (m.sparky === 'pose' && POSES[m.pose]) { life.walk = false; life.sleep = false; setPose(m.pose); }
   else if (m.sparky === 'tap' && pose === 'type') {
     typing.userT = now;
     const ch = typeof m.ch === 'string' ? m.ch.toLowerCase() : '';
     tapKey(KEYS.find(k => k.ch === ch) || KEYS[Math.random() * (KEYS.length - 1) | 0]);
   }
-  else if (m.sparky === 'look' && isFinite(m.x) && isFinite(m.y)) pointer = { x: m.x * N, y: m.y * N, t: now };
+  else if (m.sparky === 'look' && isFinite(m.x) && isFinite(m.y)) {
+    pointer = { x: m.x * N, y: m.y * N, t: now };
+    // the cursor touching him tickles: a giggly shiver and a heart
+    if (m.x > .3 && m.x < .7 && m.y > .2 && m.y < .85 && now - life.tickled > 4 && !life.sleep) {
+      life.tickled = now; life.shiver = .4; life.emote = { kind: 'heart', t0: now }; burst(T({ x: 252, y: 215 }), 6);
+    }
+  }
+  else if (m.sparky === 'walk') {
+    const on = !!m.on;
+    if (on && !life.walk) { life.back = pose === 'walk' || pose === 'sleep' ? 'wave' : pose; life.walk = true; life.walkT = 0; setPose('walk'); }
+    else if (!on && life.walk) { life.walk = false; setPose(life.back || 'wave'); }
+  }
+  else if (m.sparky === 'sleep') {
+    const on = !!m.on;
+    if (on && !life.sleep) { life.walk = false; life.back = pose === 'sleep' || pose === 'walk' ? 'wave' : pose; life.sleep = true; life.nextZ = now + 1; setPose('sleep'); }
+    else if (!on && life.sleep) { life.sleep = false; life.shiver = .5; setPose(life.back || 'wave'); }
+  }
+  else if (m.sparky === 'emote' && EMO[m.kind]) { life.emote = { kind: m.kind, t0: now }; if (m.kind === '!') life.shiver = .3; }
+  else if (m.sparky === 'shake') { life.shiver = .6; burst(T({ x: 252, y: 215 }), 10); if (!reduce) zap(); }
   else if (m.sparky === 'bounce') { hop(); burst(T({ x: 252, y: 215 }), 12); }
 });
-window.SPARKY = { arms, feet, body, typing, setPose, blink: () => { blinkAt = now; }, lid: v => { lidBase = v; }, get pose() { return pose; }, get now() { return now; } };
+window.SPARKY = { life, arms, feet, body, typing, setPose, blink: () => { blinkAt = now; }, lid: v => { lidBase = v; }, get pose() { return pose; }, get now() { return now; } };
 loaded.then(() => {
   document.getElementById('load').remove();
   document.querySelector('[data-go="wave"]').classList.add('on');
