@@ -333,7 +333,7 @@ body.bold, body.bold button, body.bold input, body.bold select, body.bold textar
 .fam-slot { width: 170px; height: 170px; }
 .spk canvas { width: 100%; height: 100%; display: block; object-fit: contain; image-rendering: pixelated; }
 .fam-slot .spk { width: 100%; height: 100%; border: 0; background: transparent; pointer-events: none; color-scheme: normal; transition: transform .9s ease-in-out; }
-.family figcaption { display: grid; text-align: center; font-size: 13px; line-height: 1.3; margin-top: -10px; }
+.family figcaption { display: grid; text-align: center; font-size: 13px; line-height: 1.3; margin-top: 0; position: relative; z-index: 2; }
 .family figcaption span { color: var(--mut); font-size: 12px; }
 .wiki { max-width: 820px; margin: 0 auto; display: grid; gap: 14px; }
 #wiki { padding: 22px; }
