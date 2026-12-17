@@ -123,7 +123,8 @@ const Q = { main: { tube: quantizer([C.ink, C.blue, C.dblue, C.lblue]), eye: qua
 const qTube = (l) => Q[skin].tube(l);
 const qInk = quantizer([C.ink]);
 const qEye = (l) => Q[skin].eye(l);
-const qOutfit = quantizer([C.ink, '#3b3d45', '#2a2b31', '#5d606b', '#7a1f2b', '#f3eee2', '#d9a62e']);
+const qSleeve = quantizer([C.ink, '#2b3448', '#1c2232', '#46526b']);
+const qOutfit = quantizer([C.ink, '#3b3d45', '#2a2b31', '#5d606b', '#7a1f2b', '#f3eee2', '#d9a62e', '#2b3448', '#1c2232', '#46526b']);
 const LY = { outfit: layer(), back: layer(), arm: layer(), hands: layer(), brow: layer(), kb: layer(), fx: layer(), shadow: layer(), eyeA: [layer(), layer()] };
 const EYE = [layer(N, N), layer(N, N)];
 const BODYC = layer(N, N), JELLYC = layer(N, N);
@@ -349,12 +350,12 @@ const bez = (p0, p1, p2, p3, t) => { const u = 1 - t;
   return { x: u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x, y: u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y }; };
 
 // a rubber-hose limb: outline, body colour, a shade on the lower side and a highlight on the upper side
-function tube(x, p0, p1, p2, p3, w) {
+function tube(x, p0, p1, p2, p3, w, pal) {
   const pts = []; for (let i = 0; i <= 22; i++) pts.push(bez(p0, p1, p2, p3, i / 22));
   const line = (arr, col, lw) => { x.beginPath(); arr.forEach((p, i) => i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y));
     x.strokeStyle = col; x.lineWidth = lw; x.stroke(); };
   x.lineCap = 'round'; x.lineJoin = 'round';
-  const P = SKINS[skin];
+  const P = pal || SKINS[skin];
   line(pts, C.ink, w); line(pts, P.blue, w - 7);
   const off = s => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
     let nx = -(b.y - a.y), ny = b.x - a.x; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
@@ -393,7 +394,7 @@ function drawArms() {
     const k = clamp(dist * .45, 16, 70);
     const C2 = { x: W.x - Math.cos(d) * k, y: W.y - Math.sin(d) * k };
     const C1 = { x: S.x + (C2.x - S.x) * .35, y: S.y + (C2.y - S.y) * .35 + 10 };
-    tube(x, S, C1, C2, W, 21);
+    tube(x, S, C1, C2, W, 21, skin === "biz" ? { blue: "#2b3448", dblue: "#1c2232", lblue: "#46526b" } : null);
   });
   x.globalCompositeOperation = 'destination-out';
   x.beginPath();
@@ -401,7 +402,7 @@ function drawArms() {
     const p = T({ x: CORE.x + Math.cos(a) * CORE.rx * r, y: CORE.y + Math.sin(a) * CORE.ry * r }); x.lineTo(p.x, p.y); });
   x.closePath(); x.fill();
   x.globalCompositeOperation = 'source-over';
-  qTube(L);
+  (skin === "biz" ? qSleeve : qTube)(L);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(L.c, 0, 0, LN * AP, LN * AP);
 }
@@ -411,14 +412,27 @@ function drawOutfit(bx) {
   const L = LY.outfit, x = L.x;
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, LN, LN); x.setTransform(1 / AP, 0, 0, 1 / AP, 0, 0);
   x.lineJoin = 'round';
-  // coat over the lower body, below the mouth
-  x.beginPath(); x.moveTo(178, 304); x.lineTo(338, 304); x.lineTo(346, 336); x.quadraticCurveTo(262, 362, 172, 336); x.closePath();
-  x.fillStyle = '#3b3d45'; x.fill(); x.strokeStyle = C.ink; x.lineWidth = 5; x.stroke();
-  x.beginPath(); x.moveTo(236, 304); x.lineTo(288, 304); x.lineTo(262, 342); x.closePath(); x.fillStyle = '#f3eee2'; x.fill();        // shirt
-  x.beginPath(); x.moveTo(256, 306); x.lineTo(268, 306); x.lineTo(270, 330); x.lineTo(262, 340); x.lineTo(254, 330); x.closePath();
-  x.fillStyle = '#7a1f2b'; x.fill();                                                                                                    // tie
-  x.strokeStyle = C.ink; x.lineWidth = 4; x.beginPath(); x.moveTo(228, 304); x.lineTo(258, 346); x.moveTo(296, 304); x.lineTo(266, 346); x.stroke(); // lapels
-  x.fillStyle = '#d9a62e'; for (const by of [318, 332]) { x.beginPath(); x.arc(296, by, 3.5, 0, TAU); x.fill(); }                       // buttons
+  // navy pea coat: wide body down to a hem, big collar round the neck, notched lapels, double row of brass buttons
+  const NAVY = '#2b3448', NAVY_D = '#1c2232', NAVY_L = '#46526b', BRASS = '#d9a62e';
+  x.strokeStyle = C.ink; x.lineWidth = 5;
+  x.beginPath(); x.moveTo(204, 298); x.lineTo(320, 298); x.lineTo(352, 318); x.lineTo(362, 360);
+  x.quadraticCurveTo(262, 386, 160, 360); x.lineTo(170, 318); x.closePath(); x.fillStyle = NAVY; x.fill(); x.stroke();
+  x.fillStyle = NAVY_D; x.beginPath(); x.moveTo(262, 330); x.lineTo(268, 382); x.lineTo(256, 382); x.closePath(); x.fill();        // front overlap shadow
+  x.beginPath(); x.moveTo(242, 298); x.lineTo(282, 298); x.lineTo(262, 332); x.closePath(); x.fillStyle = '#f3eee2'; x.fill();      // shirt
+  x.beginPath(); x.moveTo(257, 300); x.lineTo(267, 300); x.lineTo(268, 320); x.lineTo(262, 328); x.lineTo(256, 320); x.closePath();
+  x.fillStyle = '#7a1f2b'; x.fill();                                                                                                 // tie
+  for (const sg of [-1, 1]) {                                                                                                          // lapels
+    x.beginPath(); x.moveTo(262 - sg * 20, 298); x.lineTo(262 - sg * 46, 312); x.lineTo(262 - sg * 34, 324); x.lineTo(262 - sg * 40, 330);
+    x.lineTo(262 - sg * 4, 346); x.lineTo(262 - sg * 2, 334); x.closePath(); x.fillStyle = NAVY_L; x.fill(); x.stroke();
+  }
+  for (const sg of [-1, 1]) {                                                                                                          // collar round the neck
+    x.beginPath(); x.moveTo(262 - sg * 18, 292); x.lineTo(262 - sg * 64, 296); x.lineTo(262 - sg * 70, 310); x.lineTo(262 - sg * 44, 312); x.closePath();
+    x.fillStyle = NAVY_L; x.fill(); x.stroke();
+  }
+  x.fillStyle = BRASS; x.strokeStyle = C.ink; x.lineWidth = 2.5;                                                                     // two rows of buttons
+  for (const bx2 of [240, 284]) for (const by of [344, 362]) { x.beginPath(); x.arc(bx2, by, 4.5, 0, TAU); x.fill(); x.stroke(); }
+  x.strokeStyle = NAVY_D; x.lineWidth = 4;                                                                                           // slanted pockets
+  x.beginPath(); x.moveTo(182, 352); x.lineTo(206, 344); x.moveTo(342, 352); x.lineTo(318, 344); x.stroke();
   // flat cap: a low tweed crown with a short brim at the front (he faces right)
   x.beginPath(); x.ellipse(262, 138, 64, 26, 0, Math.PI, 0); x.lineTo(326, 148); x.lineTo(198, 148); x.closePath();
   x.fillStyle = '#5d606b'; x.fill(); x.strokeStyle = C.ink; x.lineWidth = 5; x.stroke();
