@@ -73,8 +73,8 @@
           </div>
         </div>
         <div class="family" aria-label="The Sparky Family">
-          <figure><div class="fam-slot"><iframe id="famA" src="sparky/index.html?embed" title="" tabindex="-1"></iframe></div><figcaption><b>Sparky</b><span>All-round helper</span></figcaption></figure>
-          <figure><div class="fam-slot"><iframe id="famB" src="sparky/index.html?embed&amp;skin=biz" title="" tabindex="-1"></iframe></div><figcaption><b>Biz Sparky</b><span>Money, business &amp; marketing</span></figcaption></figure>
+          <figure><div class="fam-slot"><div id="famA" class="spk"><canvas width="512" height="512"></canvas></div></div><figcaption><b>Sparky</b><span>All-round helper</span></figcaption></figure>
+          <figure><div class="fam-slot"><div id="famB" class="spk" data-skin="biz"><canvas width="512" height="512"></canvas></div></div><figcaption><b>Biz Sparky</b><span>Money, business &amp; marketing</span></figcaption></figure>
         </div>
       </div>
 
@@ -240,12 +240,14 @@
 </div>
 
 <!-- Sparky: one transparent puppet that moves to the banner on Home and onto the message box in a chat -->
-<iframe id="sparky" src="sparky/index.html?embed" title="Sparky, the animated mascot" tabindex="-1" aria-hidden="true"></iframe>
+<div id="sparky" class="spk" aria-hidden="true"><canvas width="512" height="512"></canvas></div>
 <div id="tip" class="tip" hidden></div>
 
 <script src="vendor/marked.js"></script>
 <script src="vendor/purify.js"></script>
 <script src="vendor/highlight.js"></script>
+<script src="sparky/sprites/rig/rig.js"></script>
+<script src="sparky/engine.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

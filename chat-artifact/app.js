@@ -115,6 +115,8 @@ The conversation follows. Reply to the person's latest message.`;
   // =====================================================================================
   //  Sparky: one transparent puppet, placed in the Home banner or walking on the message box
   // =====================================================================================
+  // every Sparky is drawn right in the page: a canvas run by sparky/engine.js
+  for (const el of document.querySelectorAll(".spk")) el.contentWindow = makeSparky(el.querySelector("canvas"), { embed: true, skin: el.dataset.skin, base: "sparky/sprites/rig/" });
   const frame = $("#sparky");
   const sparky = (cmd, extra = {}) => { for (const f of [frame]) try { f.contentWindow?.postMessage({ sparky: cmd, ...extra }, "*"); } catch {} };
   const S = { face: 1, faceTo: null, pointing: false, pose: "", x: 0.78, target: null, dir: 1, walking: false, nextWander: performance.now() + 7000, nextEmote: performance.now() + 9000,
@@ -138,10 +140,7 @@ The conversation follows. Reply to the person's latest message.`;
   const wake = () => { S.lastAct = performance.now(); if (S.asleep) { S.asleep = false; sparky("sleep", { on: false }); emote("!"); } };
   const ready = () => { S.pose = ""; S.skin = ""; pose("wave"); frame.classList.add("ready"); try { syncAgent(); } catch {} };
 
-  frame.addEventListener("load", ready);
-  // the frame may have finished loading before this script ran
-  try { if (frame.contentDocument?.readyState === "complete" && frame.contentWindow?.location.href !== "about:blank") ready(); } catch {}
-  setTimeout(() => { if (!frame.classList.contains("ready")) ready(); }, 1500);
+  frame.contentWindow.ready.then(ready);
 
   function walkTo(x) { // x: 0..1 along the message box
     S.target = Math.max(0.02, Math.min(0.98, x));
@@ -590,7 +589,7 @@ The conversation follows. Reply to the person's latest message.`;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const famMove = (dx) => { fam.el[0].style.transform = `translateX(${dx}px)`; fam.el[1].style.transform = `translateX(${-dx}px)`; };
   const faceBro = () => famSend(1, "face", { dir: -1, instant: true }); // Biz Sparky faces his brother
-  fam.el[1].addEventListener("load", faceBro); setTimeout(faceBro, 1500);
+  fam.el[1].contentWindow.ready.then(faceBro);
   famMove(0);
   const ACTS = {
     async highFive() { both("walk", { on: true }); famMove(34); await wait(950); both("walk", { on: false }); both("pose", { pose: "cheer" }); await wait(450);
