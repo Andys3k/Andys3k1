@@ -256,3 +256,4 @@ body:not(.has-chat) #log { display: none; }
 }
 @media (max-width: 520px) { .hero { flex-direction: column; } .hero-slot { align-self: center; } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } .ring-fg { transition: none; } }
+

@@ -39,13 +39,22 @@ The conversation follows. Reply to the person's latest message.`;
   // =====================================================================================
   const frame = $("#sparky");
   const sparky = (cmd, extra = {}) => { try { frame.contentWindow?.postMessage({ sparky: cmd, ...extra }, "*"); } catch {} };
-  const S = { pose: "", x: 0.78, target: null, dir: 1, walking: false, nextWander: performance.now() + 7000, nextEmote: performance.now() + 9000,
+  const S = { face: 1, faceTo: null, pointing: false, pose: "", x: 0.78, target: null, dir: 1, walking: false, nextWander: performance.now() + 7000, nextEmote: performance.now() + 9000,
     lastAct: performance.now(), asleep: false, typingUntil: 0, size: 120 };
   function pose(p, status) {
     clearTimeout(S.idleT);
     if (p !== S.pose) { S.pose = p; sparky("pose", { pose: p }); }
     if (status) S.status = status;
   }
+  // ---------------- when an answer is done he turns to the chat and points at it for a moment
+  function pointAtAnswer() {
+    clearTimeout(S.pointT); stopWalk();
+    S.faceTo = -1; S.pointing = true;          // the messages are to his left
+    pose("point"); emote(Math.random() < .5 ? "heart" : "star");
+    S.pointT = setTimeout(() => { S.faceTo = null; S.pointing = false; if (S.pose === "point") pose("wave"); }, 3500);
+  }
+  function stopPointing() { if (!S.pointing) return; clearTimeout(S.pointT); S.faceTo = null; S.pointing = false; }
+
   const idle = (ms = 0) => { clearTimeout(S.idleT); S.idleT = setTimeout(() => pose("wave"), ms); };
   const emote = (kind) => sparky("emote", { kind });
   const wake = () => { S.lastAct = performance.now(); if (S.asleep) { S.asleep = false; sparky("sleep", { on: false }); emote("!"); } };
@@ -89,7 +98,13 @@ The conversation follows. Reply to the person's latest message.`;
       S.dir = 1;
     }
     S.size = size;
-    Object.assign(frame.style, { width: size + "px", height: size + "px", left: left + "px", top: top + "px", transform: S.dir < 0 ? "scaleX(-1)" : "none" });
+    const want = S.faceTo ?? S.dir;
+    S.face += Math.max(-dt * 5, Math.min(dt * 5, want - S.face));
+    const turnSquash = 1 + .07 * (1 - Math.abs(S.face));
+    const sideNow = S.face < 0 ? -1 : 1;
+    if (sideNow !== S.side) { S.side = sideNow; sparky("facing", { dir: sideNow }); }
+    Object.assign(frame.style, { width: size + "px", height: size + "px", left: left + "px", top: top + "px",
+      transform: `scale(${S.face.toFixed(3)}, ${turnSquash.toFixed(3)})`, transformOrigin: "50% 86%" });
     // keep him inside the visible part of the view when it scrolls
     const vr = (inChat ? $("#chat") : $("#home")).getBoundingClientRect();
     const cutTop = Math.max(0, vr.top - top), cutBottom = Math.max(0, top + size - vr.bottom);
@@ -97,7 +112,7 @@ The conversation follows. Reply to the person's latest message.`;
 
     // his own little life: wander, emote, doze off
     const quiet = !busy && t > S.typingUntil;
-    if (inChat && quiet && !S.asleep && t > S.nextWander) {
+    if (inChat && quiet && !S.asleep && !S.pointing && t > S.nextWander) {
       S.nextWander = t + 8000 + Math.random() * 10000;
       if (S.target == null) walkTo(Math.random());
     }
@@ -113,7 +128,7 @@ The conversation follows. Reply to the person's latest message.`;
   addEventListener("pointermove", (e) => {
     if (performance.now() - lookT < 40) return; lookT = performance.now();
     const r = frame.getBoundingClientRect(); if (!r.width) return;
-    let x = (e.clientX - r.left) / r.width; if (S.dir < 0) x = 1 - x;
+    let x = (e.clientX - r.left) / r.width; if (S.face < 0) x = 1 - x;
     sparky("look", { x, y: (e.clientY - r.top) / r.height });
   });
   addEventListener("pointerdown", wake); addEventListener("keydown", wake);
@@ -182,15 +197,33 @@ The conversation follows. Reply to the person's latest message.`;
   const newConv = () => ({ id: uidGen(), title: "", tier: $("#tier").value, effort: $("#effort").value, web: $("#web").checked, messages: [], created: Date.now(), updated: Date.now() });
 
   const col = () => db.collection("data/users/" + uid);
+  // a copy in this browser too, so stats and chats survive a reload even when the cloud save isn't available
+  const LOCAL = "sparky-chat-v1";
+  const slim = (c) => ({ id: c.id, title: c.title, tier: c.tier, effort: c.effort, web: c.web, created: c.created, updated: c.updated,
+    messages: c.messages.map(({ id, role, text, images, sources, tierApplied, note, refused, at, ms, tokIn, tokOut, web }) =>
+      ({ id, role, text, images, sources, tierApplied, note, refused, at, ms, tokIn, tokOut, web })) });
+  function saveLocal() {
+    try { localStorage.setItem(LOCAL, JSON.stringify(convs.filter((c) => c.messages?.length).slice(0, 100).map(slim))); } catch {}
+  }
+  function loadLocal() {
+    try { const v = JSON.parse(localStorage.getItem(LOCAL) || "[]"); return Array.isArray(v) ? v.filter((c) => c && c.id && Array.isArray(c.messages)) : []; } catch { return []; }
+  }
+  function merge(list) { // newest copy of each chat wins
+    const by = new Map(convs.map((c) => [c.id, c]));
+    for (const c of list) { if (gone.has(c.id)) continue; const old = by.get(c.id); if (!old || (c.updated || 0) > (old.updated || 0)) by.set(c.id, c); }
+    convs = [...by.values()].sort((a, b) => b.updated - a.updated);
+  }
+  const note = (t) => { $("#saveNote").textContent = t; };
+  const GONE = "sparky-chat-deleted-v1";
+  const gone = new Set((() => { try { return JSON.parse(localStorage.getItem(GONE) || "[]"); } catch { return []; } })());
+  function saveGone() { try { localStorage.setItem(GONE, JSON.stringify([...gone].slice(-500))); } catch {} }
   const saving = new Map();
   function persist(c) {
     if (!db || !uid || !c.messages.length) return;
-    const body = JSON.parse(JSON.stringify({ title: c.title, tier: c.tier, effort: c.effort, web: c.web, created: c.created, updated: c.updated,
-      messages: c.messages.map(({ id, role, text, images, sources, tierApplied, note, refused, at, ms, tokIn, tokOut, web }) =>
-        ({ id, role, text, images, sources, tierApplied, note, refused, at, ms, tokIn, tokOut, web })) }));
-    const run = (saving.get(c.id) || Promise.resolve()).then(() => col().doc(c.id).set(body)).catch((e) => {
-      $("#saveNote").textContent = e?.code === "quota_exceeded" ? "Storage is full: delete some old chats to save new ones." : "This chat couldn't be saved just now.";
-    });
+    const { id, ...rest } = slim(c), body = JSON.parse(JSON.stringify(rest));
+    const run = (saving.get(c.id) || Promise.resolve()).then(() => col().doc(c.id).set(body))
+      .then(() => note("Your chats are saved and private to you."))
+      .catch((e) => note(e?.code === "quota_exceeded" ? "Cloud storage is full: delete some old chats." : `Saved in this browser only (cloud save failed: ${e?.code || "error"}).`));
     saving.set(c.id, run);
   }
   async function loadChats() {
@@ -198,19 +231,22 @@ The conversation follows. Reply to the person's latest message.`;
     const timer = setTimeout(() => { if (!done) $("#saveNote").textContent = "Loading your saved chats is taking a while…"; }, 10000);
     try {
       const snap = await col().orderBy("updated", "desc").limit(300).get();
-      done = true; clearTimeout(timer); $("#saveNote").textContent = "Your chats are private to you.";
+      done = true; clearTimeout(timer); note("Your chats are saved and private to you.");
       const stored = snap.docs.filter((d) => d.exists).map((d) => ({ id: d.id, ...structuredClone(d.data()) }));
-      const known = new Set(stored.map((c) => c.id));
-      convs = [...stored, ...convs.filter((c) => !known.has(c.id))].sort((a, b) => b.updated - a.updated);
-      refreshList(); if (view === "home") renderHome();
-    } catch { done = true; clearTimeout(timer); $("#saveNote").textContent = "Saved chats couldn't be loaded."; }
+      const cloud = new Map(stored.map((c) => [c.id, c.updated || 0]));
+      for (const c of stored) if (gone.has(c.id)) col().doc(c.id).delete().catch(() => {});
+      merge(stored); refreshAll();
+      // upload anything made here that the cloud doesn't have yet (chats started before it connected, or saved only locally)
+      for (const c of convs) if (c.messages?.length && (cloud.get(c.id) ?? -1) < (c.updated || 0)) persist(c);
+    } catch (e) { done = true; clearTimeout(timer); note(`Saved in this browser only (cloud load failed: ${e?.code || "error"}).`); }
   }
   function upsert(c) {
     const copy = structuredClone(c), i = convs.findIndex((x) => x.id === c.id);
     if (i >= 0) convs[i] = copy; else convs.unshift(copy);
     convs.sort((a, b) => b.updated - a.updated);
   }
-  function save(c = conv) { c.updated = Date.now(); upsert(c); persist(c); refreshList(); }
+  function save(c = conv) { if (gone.has(c.id)) return; c.updated = Date.now(); upsert(c); persist(c); saveLocal(); refreshAll(); }
+  function refreshAll() { refreshList(); if (view === "home") renderHome(); }
 
   // =====================================================================================
   //  Navigation
@@ -235,7 +271,7 @@ The conversation follows. Reply to the person's latest message.`;
     const c = convs.find((x) => x.id === id); if (!c) return;
     conv = structuredClone(c); syncControls(); render(); show("chat");
   }
-  function syncControls() { $("#tier").value = conv.tier || "default"; $("#effort").value = conv.effort || "medium"; $("#web").checked = !!conv.web; }
+  function syncControls() { $("#tier").value = conv.tier || "quick"; $("#effort").value = conv.effort || "low"; $("#web").checked = !!conv.web; }
   const changed = () => { if (conv.messages.length) save(); };
   $("#tier").onchange = () => { conv.tier = $("#tier").value; changed(); if ($("#tier").value === "complex") emote("!"); };
   $("#effort").onchange = () => { conv.effort = $("#effort").value; changed(); };
@@ -260,10 +296,12 @@ The conversation follows. Reply to the person's latest message.`;
     removeConv(conv.id); show("home");
   };
   function removeConv(id) {
+    gone.add(id); saveGone();
     convs = convs.filter((x) => x.id !== id);
-    if (db && uid) col().doc(id).delete().catch(() => {});
+    // delete after any save of this chat still on its way, so the save can't bring it back
+    if (db && uid) saving.set(id, (saving.get(id) || Promise.resolve()).then(() => col().doc(id).delete()).catch(() => {}));
     if (conv?.id === id) startNew(false);
-    refreshList();
+    saveLocal(); refreshAll();   // the stats are counted from the chats that remain, so they drop at once
   }
   $("#menu").onclick = openSide; $("#scrim").onclick = closeSide; $("#closeSide").onclick = closeSide;
   function openSide() { if (matchMedia("(max-width: 820px)").matches) { document.body.classList.add("side-open"); $("#scrim").hidden = false; } }
@@ -532,7 +570,7 @@ The conversation follows. Reply to the person's latest message.`;
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); comp.requestSubmit(); return; }
     if (!busy && e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
-      S.typingUntil = performance.now() + 2500; stopWalk();
+      S.typingUntil = performance.now() + 2500; stopWalk(); stopPointing();
       pose("type"); sparky("tap", { ch: e.key }); idle(1600);
       if (e.key === "?" ) emote("?"); else if (e.key === "!") emote("!");
     }
@@ -590,7 +628,7 @@ The conversation follows. Reply to the person's latest message.`;
     upstream_error: "Something went wrong reaching Claude. Try again.",
   };
   async function respond(files) {
-    setBusy(true); stopWalk(); wake();
+    stopPointing(); setBusy(true); stopWalk(); wake();
     pose("think");
     const me = conv, t0 = performance.now();
     const live = { id: uidGen(), role: "assistant", text: "", tierApplied: me.tier };
@@ -623,7 +661,7 @@ The conversation follows. Reply to the person's latest message.`;
       if (Array.isArray(res.sources) && res.sources.length) live.sources = res.sources.filter((s) => s && typeof s.url === "string").map((s) => ({ url: String(s.url), title: String(s.title || s.url) }));
       if (res.truncated) live.note = "This answer hit the length limit and was cut off.";
       me.messages.push(live);
-      pose("cheer"); sparky("bounce"); emote(Math.random() < .5 ? "heart" : "star"); idle(2600);
+      sparky("bounce"); pointAtAnswer();
     } catch (e) {
       const code = e?.code || "upstream_error";
       if (code === "cancelled") aborted = true;
@@ -653,7 +691,9 @@ The conversation follows. Reply to the person's latest message.`;
   // =====================================================================================
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => ({ draft: input.value, view }));
+  merge(loadLocal());
   startNew(false); show("home"); setBusy(false);
+  note(convs.length ? "Loaded from this browser…" : "");
   if (!window.claude) { disableChat("Open this page in Claude to chat with Sparky."); return; }
   claude.use("sample").then(async (s) => {
     if (!s) { disableChat("Chatting with Claude isn't available in this view."); return; }
@@ -665,11 +705,12 @@ The conversation follows. Reply to the person's latest message.`;
   });
   Promise.all([claude.use("db"), claude.use("user")]).then(async ([d, u]) => {
     const id = u ? await u.id().catch(() => null) : null;
-    if (!d || !id) { $("#saveNote").textContent = "Chats in this view aren't saved after you leave."; return; }
+    if (!d || !id) { note(`Saved in this browser only (cloud storage ${!d ? "isn't available here" : "couldn't identify you"}).`); return; }
     db = d; uid = id;
     await loadChats();
-    if (conv.messages.length) persist(conv);
-  });
+  }).catch(() => note("Saved in this browser only (cloud storage didn't start)."));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "home") renderHome(); });
+  setInterval(() => { if (view === "home" && !document.hidden) renderHome(); }, 60000);
   const restore = (data) => { if (data?.draft && !input.value) { input.value = data.draft; autosize(); updateSend(); } };
   if (hot?.ready) hot.ready(restore); else restore(hot?.data);
 })();

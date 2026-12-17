@@ -151,6 +151,7 @@ const POSES = {
   type:  { arms: [TYPE_L, TYPE_R], stance: 'stand', mouth: 'type', brow: BROW.focus, lid: .2, kb: 1 },
   walk:  { arms: [hand('open'), { g: 'open', flip: true, x: 2 * 258 - wristOf('open').x, y: wristOf('open').y, d: Math.PI - G.open.ang }],
            stance: 'stand', mouth: 'type', brow: BROW.happy, lid: 0, kb: 0 },
+  point: { arms: [hand('open'), hand('point')], stance: 'stand', mouth: 'cheer', brow: BROW.up, lid: 0, kb: 0 },
   sleep: { arms: [hand('open'), { g: 'open', flip: true, x: 2 * 258 - wristOf('open').x, y: wristOf('open').y + 6, d: Math.PI - G.open.ang }],
            stance: 'stand', mouth: 'think', brow: BROW.focus, lid: .95, kb: 0 },
 };
@@ -184,7 +185,7 @@ const typing = { next: 0, hands: [mkHand(TYPE_L.x, TYPE_L.y), mkHand(TYPE_R.x, T
   burst: 0, userT: -9, pointUntil: 0, pointing: false, last: 1 };
 const timers = [];
 // little bits of life on top of the poses
-const life = { walk: false, walkT: 0, sleep: false, back: 'wave', shiver: 0, nextShiver: 5, emote: null, nextZ: 0,
+const life = { mirror: false, talk: false, walk: false, walkT: 0, sleep: false, back: 'wave', shiver: 0, nextShiver: 5, emote: null, nextZ: 0,
   lookUntil: 0, lookX: 0, lookY: 0, nextLook: 3, tickled: -9 };
 const later = (dt, fn) => timers.push({ t: now + dt, fn });
 
@@ -395,6 +396,7 @@ function drawBody() {
     if (u >= 1) { mouth.cur = mouth.next; mouth.next = null; mouth.t1 = now; m = mouth.cur; s = 0; } }
   else { const u = clamp((now - mouth.t1) / .26, 0, 1); s = u >= 1 ? 1 : 1 + 2.4 * Math.pow(u - 1, 3) + 1.4 * Math.pow(u - 1, 2); }
   if (pose === 'cheer' && !mouth.next) s *= 1 + .1 * Math.sin(now * 17);
+  if (life.talk && !mouth.next) s *= .55 + .5 * Math.abs(Math.sin(now * 13)) + .15 * Math.sin(now * 31); // chatter
   const F = R.face[m];
   if (s > .03 && IM['mouth_' + m]) {
     bx.setTransform(new DOMMatrix().translate(F.x + F.px, F.y + F.py).scale(.75 + .25 * s, s));
@@ -577,7 +579,8 @@ function drawEmote(px) {
   if (e.kind === 'zzz') { // three Zs of growing size drifting up
     for (let k = 0; k < 3; k++) { const kk = age * 1.5 - k * .45; if (kk < 0) continue;
       const kz = K - 1 + Math.min(k, 1), zx = ax + k * 18 - 10 + Math.round(Math.sin(kk * 3) * 2), zy = Math.max(1, ay + 20 - k * 16);
-      E.p.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') { fx.fillStyle = E.c; fx.fillRect(zx + x * kz, zy + y * kz, kz, kz); } })); }
+      const cols = E.p[0].length;
+      E.p.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') { fx.fillStyle = E.c; fx.fillRect(zx + (life.mirror ? cols - 1 - x : x) * kz, zy + y * kz, kz, kz); } })); }
     fx.globalAlpha = 1; return;
   }
   if (!E.bare) { // white speech bubble: rounded, outlined, with a tail pointing at his head
@@ -587,7 +590,9 @@ function drawEmote(px) {
     fx.fillStyle = C.ink; fx.fillRect(x0 + 2, y1, 5, 2); fx.fillRect(x0, y1 + 2, 4, 2);
     fx.fillStyle = C.white; fx.fillRect(x0 + 4, y1 - 2, 3, 2);
   }
-  E.p.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') blk(ax + x * K, ay + y * K, E.c); }));
+  // the page may show him mirrored (facing left): draw the icon pre-flipped so it still reads the right way round
+  const cols = E.p[0].length;
+  E.p.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') blk(ax + (life.mirror ? cols - 1 - x : x) * K, ay + y * K, E.c); }));
   fx.globalAlpha = 1;
 }
 
@@ -743,6 +748,8 @@ function update(dt) {
       if (pose === 'walk') { const ph = life.walkT * TAU * 1.9 + (i ? 0 : Math.PI);
         od = Math.sin(ph) * .45 * (i ? -1 : 1); ox = Math.sin(ph) * 10; oy = -Math.abs(Math.sin(ph)) * 3; }
       if (pose === 'sleep') { oy = Math.sin(s * 1.3 + i) * 2; }
+      if (pose === 'point' && i === 1) { const j = Math.pow(Math.max(0, Math.sin(s * 5)), 3); ox = j * 7; oy = -j * 4; od = -j * .08; }
+      if (pose === 'point' && i === 0) { od = Math.sin(s * 2) * .08; oy = Math.sin(s * 2 + 1) * 2; }
       if (a.typing) {
         const H = typing.hands[i]; sstep(H.x, dt); sstep(H.y, dt);
         ox = H.x.v - a.tx; oy = H.y.v - a.ty + H.dip * 3;
@@ -895,6 +902,8 @@ if (EMBED) addEventListener('message', e => {
     else if (!on && life.sleep) { life.sleep = false; life.shiver = .5; setPose(life.back || 'wave'); }
   }
   else if (m.sparky === 'emote' && EMO[m.kind]) { life.emote = { kind: m.kind, t0: now }; if (m.kind === '!') life.shiver = .3; }
+  else if (m.sparky === 'talk') { life.talk = !!m.on; }
+  else if (m.sparky === 'facing') { life.mirror = m.dir < 0; }
   else if (m.sparky === 'shake') { life.shiver = .6; burst(T({ x: 252, y: 215 }), 10); if (!reduce) zap(); }
   else if (m.sparky === 'bounce') { hop(); burst(T({ x: 252, y: 215 }), 12); }
 });
