@@ -379,10 +379,15 @@ The conversation follows. Reply to the person's latest message.`;
     if (v === "home") renderHome();
     refreshList(); drawAgents(); syncAgent();
   }
+  const touch = () => matchMedia("(pointer: coarse)").matches;
+  // tapping the conversation closes the on-screen keyboard
+  for (const sel of ["#log", "#empty"]) document.querySelector(sel)?.addEventListener("pointerdown", (e) => {
+    if (touch() && document.activeElement === $("#input") && !e.target.closest("button, a, input, select, textarea")) $("#input").blur();
+  });
   function startNew(go = true) {
     if (busy) stop();
     conv = newConv(); pending = []; drawFiles(); syncControls(); render();
-    if (go) { show("chat"); $("#input").focus(); }
+    if (go) { show("chat"); if (!touch()) $("#input").focus(); } // on phones/tablets the keyboard waits until you tap the box
   }
   function openConv(id) {
     if (busy) stop();
