@@ -221,15 +221,14 @@ function setPose(p, opts = {}) {
   body.sy.vel -= 1.4; body.sx.vel += 1.0; jelly = Math.max(jelly, 2.5);
   later(.16, () => { body.sy.vel += 2.4; body.sx.vel -= 1.6; });
   body.rot.vel += (P.arms[1].y < arms[1].ty ? -.25 : .25);
-  if (p === 'cheer') later(.28, hop);
   if (p === 'think') later(.5, () => thought.on = true); else thought.on = false;
   document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === p));
 }
 
-function hop(h = 1) {
-  if (jump.air) return;
+// a happy bounce that keeps both feet on the ground: squash, then stretch up, then settle
+function hop() {
   body.sy.vel -= 2.6; body.sx.vel += 2;
-  later(.08, () => { jump.vy = -420 * h; jump.air = true; body.sy.vel += 4.5; body.sx.vel -= 3; });
+  later(.08, () => { body.sy.vel += 4.5; body.sx.vel -= 3; jelly = Math.max(jelly, 3); });
 }
 
 // typing --------------------------------------------------------------
@@ -616,7 +615,6 @@ function update(dt) {
   if (jump.air) { jump.vy += 2300 * dt; jump.y += jump.vy * dt;
     if (jump.y >= 0) { jump.y = 0; jump.vy = 0; jump.air = false; body.sy.vel -= 4; body.sx.vel += 3; jelly = Math.max(jelly, 4);
       spark({ x: 220, y: 440 }, 3, .8); spark({ x: 320, y: 440 }, 3, .8); } }
-  if (pose === 'cheer' && !jump.air && now - poseT > .8 && Math.random() < dt * .9) hop(.8);
 
   M = new DOMMatrix().translate(BA.x + body.x.v, BA.y + body.y.v + jump.y).rotate(body.rot.v * 180 / Math.PI)
     .scale(body.sx.v, body.sy.v).translate(-BA.x, -BA.y);
