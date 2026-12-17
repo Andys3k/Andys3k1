@@ -367,7 +367,7 @@ The conversation follows. Reply to the person's latest message.`;
   function show(v) {
     view = v;
     $("#home").hidden = v !== "home"; $("#chat").hidden = v !== "chat"; $("#settings").hidden = v !== "settings";
-    $("#settingsItem").classList.toggle("on", v === "settings");
+
     $$(".rail-btn").forEach((b) => b.classList.toggle("on", b.dataset.nav === v));
     $("#homeItem").classList.toggle("on", v === "home");
     $("#delChat").hidden = !(v === "chat" && conv?.messages.length);
@@ -418,7 +418,7 @@ The conversation follows. Reply to the person's latest message.`;
     saveLocal(); refreshAll();   // the stats are counted from the chats that remain, so they drop at once
   }
   $("#menu").onclick = openSide; $("#scrim").onclick = closeSide;
-  $("#settingsItem").onclick = () => { show("settings"); closeSide(); };
+
   function openSide() { if (matchMedia("(max-width: 820px)").matches) { document.body.classList.add("side-open"); $("#scrim").hidden = false; } }
   function closeSide() { document.body.classList.remove("side-open"); $("#scrim").hidden = true; }
   $("#find").addEventListener("input", refreshList);
